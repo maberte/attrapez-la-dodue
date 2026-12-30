@@ -51,6 +51,22 @@ export function finish(dry, rate, echo, rnd) {
   return out;
 }
 
+/** OuOu asking for the ball: "J'aaaiiii !" A buzzing "j", then a mouth that goes slowly from "a" to "é", higher and higher. */
+export function jai(rate, rnd = Math.random) {
+  // seconds, [resonances], voice, hiss, pitch
+  const S = [[0, [300, 1700, 2500, 3400], 0.1, 0.5, 190], [0.09, [310, 1700, 2500, 3400], 0.35, 1, 205], [0.17, [420, 1500, 2450, 3400], 0.5, 0.6, 220], [0.25, [780, 1350, 2500, 3500], 1, 0, 250], [0.6, [760, 1480, 2550, 3500], 1, 0, 285], [0.8, [560, 1850, 2600, 3550], 1, 0, 315], [1.25, [430, 2080, 2700, 3600], 0.95, 0, 345], [1.5, [410, 2100, 2700, 3600], 0, 0, 290]];
+  const wide = [90, 120, 190, 260], n = Math.ceil(1.55 * rate), dry = new Float32Array(n), mem = wide.map(() => [0, 0]), co = wide.map(() => [0, 0, 0]), hs = [0, 0], high = vary(rnd, 0.06); let phase = 0, last = 0, pre = 0, wander = 0, k = 0, shim = 1;
+  for (let i = 0; i < n; i++) {
+    const t = i / rate; while (k < S.length - 2 && t > S[k + 1][0]) k++; const a = S[k], b = S[k + 1], u = Math.min(1, Math.max(0, (t - a[0]) / (b[0] - a[0]))), e = u * u * (3 - 2 * u), mix = (q) => a[q] + (b[q] - a[q]) * e;
+    if (i % 32 === 0) for (let q = 0; q < 4; q++) { const F = a[1][q] + (b[1][q] - a[1][q]) * e, r = Math.exp(-Math.PI * wide[q] / rate), c = -r * r, d = 2 * r * Math.cos(2 * Math.PI * F * 1.03 / rate); co[q] = [1 - d - c, d, c]; }
+    wander += (rnd() - 0.5) * 0.012 - wander * 0.004; const f0 = mix(4) * high * (1 + wander * 0.12 + 0.012 * Math.sin(t * 36) * Math.min(1, t));
+    let g = 0; for (let q = 0; q < 4; q++) { phase += f0 / rate / 4; if (phase >= 1) { phase -= 1; shim = 1 + (rnd() - 0.5) * 0.16; } g += (phase < 0.42 ? 0.5 - 0.5 * Math.cos(Math.PI * phase / 0.42) : phase < 0.49 ? Math.cos(Math.PI * (phase - 0.42) / 0.14) : 0) / 4; }
+    let x = ((g - last) * rate / f0 * 0.16 + (rnd() - 0.5) * 0.06 * (0.35 + g)) * mix(2) * shim; last = g; for (let q = 0; q < 4; q++) { const m = mem[q], y = co[q][0] * x + co[q][1] * m[0] + co[q][2] * m[1]; m[1] = m[0]; m[0] = y; x = y; }
+    const r = 0.93, d = 2 * r * Math.cos(2 * Math.PI * 2500 / rate), h = (rnd() - 0.5) * mix(3) * (0.4 + g) * 0.05 + d * hs[0] - r * r * hs[1]; hs[1] = hs[0]; hs[0] = h; dry[i] = x - 0.93 * pre + 0.05 * x + h * 0.35; pre = x;
+  }
+  return finish(dry, rate, 0.45, rnd);
+}
+
 const vary = (rnd, k) => 1 + (rnd() - 0.5) * 2 * k;
 /** Olivier calling his friend: "OuOu!", a breath, "OuOu!" */
 export function shout(rate, rnd = Math.random) {

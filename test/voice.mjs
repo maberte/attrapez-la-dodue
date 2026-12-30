@@ -1,8 +1,8 @@
 // Checks Olivier's voice: pitch, vowel, pause and level. Writes WAV files when given a folder.
-import fs from 'node:fs'; import { shout } from '../src/voice.js'; import { rng } from '../src/layout.js';
+import fs from 'node:fs'; import { shout, jai } from '../src/voice.js'; import { rng } from '../src/layout.js';
 const RATE = 44100, dir = process.argv[2];
 const wav = (d) => { const b = Buffer.alloc(44 + d.length * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + d.length * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(RATE, 24); b.writeUInt32LE(RATE * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(d.length * 2, 40); d.forEach((v, i) => b.writeInt16LE(Math.round(v * 32000), 44 + i * 2)); return b; };
-for (const [name, f] of [['shout', shout]]) for (const seed of [1, 2]) {
+for (const [name, f] of [['shout', shout], ['jai', jai]]) for (const seed of [1, 2]) {
   const t0 = performance.now(), d = f(RATE, rng(seed)), ms = performance.now() - t0; if (d.some((v) => !Number.isFinite(v))) throw new Error('NaN');
   const line = []; for (let t = 0; t + 0.05 < d.length / RATE; t += 0.1) {
     const s = d.subarray(t * RATE | 0, (t * RATE | 0) + 2205), rms = Math.sqrt(s.reduce((a, v) => a + v * v, 0) / s.length); let best = 0, lag = 0;

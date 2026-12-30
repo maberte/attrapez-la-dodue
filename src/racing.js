@@ -26,7 +26,7 @@ function strip(track, outline, s0, s1, every, uv, free) {
 }
 /** Turns a bone so the next joint lies in a wanted direction (in the space of frame). */
 const A = new THREE.Vector3(), B = new THREE.Vector3(), Q = new THREE.Quaternion(), P = new THREE.Quaternion();
-function point(bone, next, x, y, z, frame) {
+export function point(bone, next, x, y, z, frame) {
   if (!bone || !next) return; bone.updateWorldMatrix(true, false); next.updateWorldMatrix(true, false);
   A.setFromMatrixPosition(next.matrixWorld).sub(B.setFromMatrixPosition(bone.matrixWorld)).normalize(); B.set(x, y, z).normalize().applyQuaternion(frame);
   Q.setFromUnitVectors(A, B); bone.parent.getWorldQuaternion(P); bone.quaternion.premultiply(P.clone().invert().multiply(Q).multiply(P));

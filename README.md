@@ -6,6 +6,8 @@ Suzie, a black Labrador, follows Olivier, sits when he stops, and barks when som
 
 In the race, five ramps make the cars fly: press Space (Turbo on a phone) in the air for a barrel roll, which refills the turbo. Grab croissants and throw them at Stephan’s window with F (🥐) so he cannot see, honk with E (📣), and smash the pyramids of bakery boxes. Stephan shouts each time he is pushed onto the side of the road.
 
+Mission 3 is a football match on a ground modelled after a real one (`src/stadium.js`). Adrien dribbles past Jerome and passes to OuOu, who yells “J’ai !” and shoots. You are Olivier, in goal: left or right to move, Space (Plonger on a phone) to dive. Five saves win, four goals lose. After a save, throw the ball to Jerome, or to Lucas, who injures himself every time. Rules: `src/match.js`; drawing: `src/pitch.js`; kits: `tools/kits.mjs`, then `ONLY=player node tools/build-people.mjs` (again with `LITE=1`) and `node tools/build-kits.mjs`. Check with `node test/match.mjs 1 60 [slow|still]`.
+
 ## Play or change it on this computer
 
     npm install

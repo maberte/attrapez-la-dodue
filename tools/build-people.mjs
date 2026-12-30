@@ -9,7 +9,9 @@ const S = await import('./restyle.mjs'), LOOKS = { olivier: [S.restyleHead, S.re
 await MeshoptEncoder.ready; const RAW = 'raw-assets/rocketbox/', LITE = !!process.env.LITE, OUT = LITE ? 'public/assets-lite/models/' : 'public/assets/models/'; fs.mkdirSync(OUT, { recursive: true });
 const load = (f) => { const b = fs.readFileSync(RAW + f); return new FBXLoader().parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), ''); };
 const CLIPS = { idle: 'm_idle_breathe_01', neutral: 'm_idle_neutral_01', look: 'm_idle_look_around_01', nervous: 'm_idle_nervous_03', crouch: 'm_crouch_idle', walk: 'm_walk_neutral', jog: 'm_run_neutral', sprint: 'm_run_fast_01', funny: 'm_run_funny_02', tired: 'm_run_injured', laugh: 'm_gestic_laugh_loud', cheer: 'm_cheer_03' };
-const USE = { olivier: ['idle', 'look', 'walk', 'jog', 'sprint', 'cheer', 'tired'], ouou: ['idle', 'nervous', 'crouch', 'walk', 'jog', 'funny', 'tired', 'laugh'], pat: ['idle', 'crouch', 'jog', 'sprint', 'tired', 'laugh'] };
+const USE = { olivier: ['idle', 'look', 'walk', 'jog', 'sprint', 'cheer', 'tired'], ouou: ['idle', 'nervous', 'crouch', 'walk', 'jog', 'funny', 'tired', 'laugh'], pat: ['idle', 'crouch', 'jog', 'sprint', 'tired', 'laugh'], player: ['idle', 'nervous', 'crouch', 'walk', 'jog', 'sprint', 'tired', 'cheer'] };
+// The three footballers share one figure; each has a kit and a head of hair
+const { TEAM } = await import('./kits.mjs');
 
 function tga(f) { const b = fs.readFileSync(RAW + f), o = 18 + b[0], w = b.readUInt16LE(12), h = b.readUInt16LE(14), c = b[16] / 8, top = b[17] & 32; if (b[2] !== 2) throw new Error(f + ' compressed TGA'); const d = Buffer.alloc(w * h * c);
   for (let y = 0; y < h; y++) { const s = o + (top ? y : h - 1 - y) * w * c; for (let x = 0; x < w; x++) { const i = s + x * c, k = (y * w + x) * c; d[k] = b[i + 2]; d[k + 1] = b[i + 1]; d[k + 2] = b[i]; if (c === 4) d[k + 3] = b[i + 3]; } } return { d, w, h, c }; }
@@ -98,19 +100,27 @@ for (const [name, f] of Object.entries(CLIPS)) {
 console.log('speeds m/s', speeds);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
 // ONLY=ouou rebuilds one person
-for (const [who, file, m] of [['olivier', 'Male_Adult_08.fbx', 'm014'], ['ouou', 'Male_Adult_01.fbx', 'm002'], ['pat', 'Male_Adult_08.fbx', 'm014']].filter(([w]) => !process.env.ONLY || process.env.ONLY === w)) {
+for (const [who, file, m] of [['olivier', 'Male_Adult_08.fbx', 'm014'], ['ouou', 'Male_Adult_01.fbx', 'm002'], ['pat', 'Male_Adult_08.fbx', 'm014'], ['player', 'Male_Adult_01.fbx', 'm002']].filter(([w]) => !process.env.ONLY || process.env.ONLY === w)) {
   const g = load(file); g.animations = []; g.children.filter((o) => o.isLight).forEach((o) => g.remove(o)); g.updateMatrixWorld(true); let mesh; g.traverse((o) => { if (o.isSkinnedMesh) mesh = o; });
-  if (who === 'ouou') fatten(mesh); smile(mesh, { olivier: 0.8, ouou: 1.15, pat: 1.25 }[who]);
+  if (who === 'ouou') fatten(mesh); smile(mesh, { olivier: 0.8, ouou: 1.15, pat: 1.25, player: 0.6 }[who]);
   const look = {}; {
     for (const p of ['head', 'body']) look[p] = { color: tga(`${m}_${p}_color.tga`), normal: tga(`${m}_${p}_normal.tga`), spec: tga(`${m}_${p}_specular.tga`) };
     const raw = (o) => ({ color: o.color.d, normal: o.normal.d, spec: o.spec.d });
-    const [beard, scalp] = await LOOKS[who][0](raw(look.head)); await LOOKS[who][1](raw(look.body));
+    if (who === 'player') { // paint every kit; the first one goes into the model, the others are files of their own
+      const keep = {}; for (const p of ['head', 'body']) keep[p] = Object.fromEntries(Object.entries(raw(look[p])).map(([k, d]) => [k, Buffer.from(d)]));
+      for (const [n, [kit, hair]] of Object.entries(TEAM).reverse()) {
+        for (const p of ['head', 'body']) for (const [k, d] of Object.entries(raw(look[p]))) keep[p][k].copy(d);
+        await S.kitHead(raw(look.head), hair); await S.kitBody(raw(look.body), kit);
+        if (n !== 'adrien') for (const p of ['head', 'body']) await sharp(look[p].color.d, { raw: { width: 2048, height: 2048, channels: 3 } }).resize(LITE ? 512 : 1024).webp({ quality: 86 }).toFile(`${OUT}${n}_${p}.webp`);
+      }
+    }
+    const [beard, scalp] = LOOKS[who] ? await LOOKS[who][0](raw(look.head)) : []; if (LOOKS[who]) await LOOKS[who][1](raw(look.body));
     // The beard and the jacket sleeves get a little thickness
     const g = mesh.geometry, P = g.attributes.position, U = g.attributes.uv, Q = g.attributes.normal, sum = new Map(), key = (i) => [P.getX(i), P.getY(i), P.getZ(i)].map((v) => v.toFixed(3)).join();
     const part = new Uint8Array(P.count); for (const q of g.groups) part.fill(q.materialIndex, q.start, q.start + q.count);
     if (scalp) smooth(mesh, part, scalp);
     /** How far the clothes stand off the body here, in cm. u and w are texture coordinates from the top left. */
-    const bulk = (u, w) => { const arm = u < 0.31 || u > 0.69; if (who === 'olivier') return w > 0.7 && w < 0.835 && (u < 0.25 || u > 0.75) ? 1 : 0; if (who === 'ouou') return w > 0.6 && w < 0.83 && arm ? 1 : 0; if (arm) return w > 0.43 && w < 0.835 ? 1.7 : 0; return w > 0.84 ? 0.4 : Math.abs(u - 0.5) < 0.05 && w > 0.45 ? 0.8 : 2.1; };
+    const bulk = (u, w) => { if (who === 'player') return 0; const arm = u < 0.31 || u > 0.69; if (who === 'olivier') return w > 0.7 && w < 0.835 && (u < 0.25 || u > 0.75) ? 1 : 0; if (who === 'ouou') return w > 0.6 && w < 0.83 && arm ? 1 : 0; if (arm) return w > 0.43 && w < 0.835 ? 1.7 : 0; return w > 0.84 ? 0.4 : Math.abs(u - 0.5) < 0.05 && w > 0.45 ? 0.8 : 2.1; };
     for (let i = 0; i < P.count; i++) { const k = key(i), v = sum.get(k) || new THREE.Vector4(0, 0, 0, 0); v.x += Q.getX(i); v.y += Q.getY(i); v.z += Q.getZ(i); const u = U.getX(i), w = 1 - U.getY(i); v.w = Math.max(v.w, partName(mesh, part[i]) === 'head' ? (beard ? beard[(Math.min(2047, Math.max(0, w * 2048 | 0))) * 2048 + Math.min(2047, Math.max(0, u * 2048 | 0))] / 255 * 0.55 : 0) : partName(mesh, part[i]) === 'body' ? bulk(u, w) : 0); sum.set(k, v); }
     const moved = []; for (let i = 0; i < P.count; i++) { const v = sum.get(key(i)), L = Math.hypot(v.x, v.y, v.z) || 1; moved.push([v.x / L * v.w, v.y / L * v.w, v.z / L * v.w]); }
     moved.forEach((v, i) => P.setXYZ(i, P.getX(i) + v[0], P.getY(i) + v[1], P.getZ(i) + v[2]));
@@ -135,6 +145,6 @@ for (const [who, file, m] of [['olivier', 'Male_Adult_08.fbx', 'm014'], ['ouou',
     const s = mine ? mine.spec : tga(`${m}_${part}_specular.tga`), k = part === 'head' ? 0.75 : 0.6; for (let i = 0; i < s.d.length; i += 3) { const l = (s.d[i] + s.d[i + 1] + s.d[i + 2]) / 765; s.d[i] = 0; s.d[i + 1] = 255 * Math.max(0.38, 0.92 - l * k); s.d[i + 2] = 0; }
     mt.setMetallicRoughnessTexture(await T('rough', s)).setRoughnessFactor(1).setMetallicFactor(0);
   }
-  await d.transform(weld(), resample(), dedup(), prune({ keepLeaves: true }), textureCompress({ encoder: sharp, targetFormat: 'webp', resize: LITE ? [1024, 1024] : [2048, 2048], quality: 86 }), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
+  await d.transform(weld(), resample(), dedup(), prune({ keepLeaves: true }), textureCompress({ encoder: sharp, targetFormat: 'webp', resize: who === 'player' ? (LITE ? [512, 512] : [1024, 1024]) : LITE ? [1024, 1024] : [2048, 2048], quality: 86 }), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
   await io.write(`${OUT}${who}.glb`, d); console.log(who, (fs.statSync(`${OUT}${who}.glb`).size / 1e6).toFixed(2), 'MB', d.getRoot().listAnimations().map((a) => a.getName()).join());
 }

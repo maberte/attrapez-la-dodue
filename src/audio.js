@@ -1,5 +1,5 @@
 // All sounds are synthesised, except Stephan's shout, which is a recording.
-import { shout } from './voice.js';
+import { shout, jai } from './voice.js';
 let ctx, master, noiseBuf;
 /** iPhones treat web sounds like ringtones: silent mode mutes them. Asking for "playback" makes them behave like a video. */
 let quiet;
@@ -63,9 +63,9 @@ export const sound = {
     }
   },
   // Olivier's shout comes from the voice model; OuOu never calls. A few versions are made at the start, so no two in a row are the same.
-  takes: { shout: [], angry: [] },
+  takes: { shout: [], angry: [], jai: [] },
   record() {
-    const make = { shout }, todo = ['shout', 'shout', 'shout', 'shout'];
+    const make = { shout, jai }, todo = ['shout', 'jai', 'shout', 'jai', 'shout', 'jai', 'shout'];
     fetch('/sounds/stephan.wav').then((r) => r.arrayBuffer()).then((b) => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no))).then((b) => this.takes.angry.push(b)).catch(() => {}); // a real recording; without it, the bubble still shows
     const next = () => { const k = todo.shift(); if (!k) return; const d = make[k](ctx.sampleRate), b = ctx.createBuffer(1, d.length, ctx.sampleRate); b.copyToChannel(d, 0); this.takes[k].push(b); setTimeout(next, 120); };
     next();
@@ -78,6 +78,11 @@ export const sound = {
   yell(p) { return this.say('shout', p, 0.85, 9); },
   /** Stephan, louder than the engines, which drop back while he shouts. Returns the length in seconds. */
   rage(p) { const s = this.say('angry', p, 1.35, 22); this.hush = ctx ? ctx.currentTime + s * 0.8 : 0; return s; },
+  /** OuOu wants the ball. */
+  jai(p) { return this.say('jai', p, 1.1, 14); },
+  whistle(n = 1) { for (let i = 0; i < n; i++) for (const [f, g] of [[2350, 0.05], [2470, 0.04]]) this.reed(f, i === n - 1 ? 0.55 : 0.16, i * 0.24, g); },
+  boot(p, hard = 1) { this.noise(p, 170, 0.12, 1.3 * hard, 0, 'lowpass'); this.noise(p, 900, 0.05, 0.6 * hard); },
+  clap(p) { this.noise(p, 1200, 0.07, 1); this.noise(p, 260, 0.12, 0.9, 0, 'lowpass'); },
   hush: 0,
   /** A musical car horn: five notes on two trumpets. */
   horn() { [[392, 0.1], [392, 0.1], [392, 0.1], [523, 0.26], [659, 0.34]].reduce((d, [f, l]) => { for (const [k, g] of [[1, 0.1], [1.26, 0.07]]) this.reed(f * k, l, d, g); return d + l + 0.035; }, 0); },

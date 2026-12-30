@@ -31,7 +31,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 #go[hidden],#menu[hidden],#missions[hidden]{display:none}
 #acts{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch}
 #menu{padding:14px 22px;font-size:17px}
-#missions{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#missions{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 #missions button{background:var(--gold);color:var(--ink);text-align:left;padding:13px 18px;display:flex;flex-direction:column;gap:4px;justify-content:flex-start}
 #missions b{font-size:19px;line-height:1.2}
 #missions span{font-size:14px;line-height:1.35}
@@ -73,3 +73,7 @@ body.race #say{font-size:clamp(18px,2.2vw,26px);max-width:none;white-space:nowra
 @keyframes fade{0%,25%{opacity:1}100%{opacity:0}}
 /* Behind a menu, only the picture stays */
 #hud:has(~ #panel:not([hidden])) :is(#touch,#toast,#say,#shout,#ear){visibility:hidden}
+
+/* Football: only the stick and the dive button */
+body.match #tSeek,body.match #tBait,body.match #tShout,body.match #breath{display:none}
+body.match #say{font-size:clamp(20px,2.6vw,32px);max-width:none;white-space:nowrap}
