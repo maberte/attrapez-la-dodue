@@ -1,4 +1,4 @@
-// All sounds are synthesised, so there are no audio files to load.
+// All sounds are synthesised, except Stephan's shout, which is a recording.
 import { shout } from './voice.js';
 let ctx, master, noiseBuf;
 /** iPhones treat web sounds like ringtones: silent mode mutes them. Asking for "playback" makes them behave like a video. */
@@ -63,9 +63,10 @@ export const sound = {
     }
   },
   // Olivier's shout comes from the voice model; OuOu never calls. A few versions are made at the start, so no two in a row are the same.
-  takes: { shout: [] },
+  takes: { shout: [], angry: [] },
   record() {
     const make = { shout }, todo = ['shout', 'shout', 'shout', 'shout'];
+    fetch('/sounds/stephan.wav').then((r) => r.arrayBuffer()).then((b) => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no))).then((b) => this.takes.angry.push(b)).catch(() => {}); // a real recording; without it, the bubble still shows
     const next = () => { const k = todo.shift(); if (!k) return; const d = make[k](ctx.sampleRate), b = ctx.createBuffer(1, d.length, ctx.sampleRate); b.copyToChannel(d, 0); this.takes[k].push(b); setTimeout(next, 120); };
     next();
   },
@@ -75,6 +76,14 @@ export const sound = {
     const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = list.at(-1); s.playbackRate.value = 0.98 + Math.random() * 0.04; g.gain.value = gain; s.connect(g).connect(this.at(p, ref)); s.start(); return s.buffer.duration;
   },
   yell(p) { return this.say('shout', p, 0.85, 9); },
+  /** Stephan, louder than the engines, which drop back while he shouts. Returns the length in seconds. */
+  rage(p) { const s = this.say('angry', p, 1.35, 22); this.hush = ctx ? ctx.currentTime + s * 0.8 : 0; return s; },
+  hush: 0,
+  /** A musical car horn: five notes on two trumpets. */
+  horn() { [[392, 0.1], [392, 0.1], [392, 0.1], [523, 0.26], [659, 0.34]].reduce((d, [f, l]) => { for (const [k, g] of [[1, 0.1], [1.26, 0.07]]) this.reed(f * k, l, d, g); return d + l + 0.035; }, 0); },
+  reed(f, dur, delay, gain) { if (!ctx) return; const t = ctx.currentTime + delay, o = ctx.createOscillator(), b = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = 'sawtooth'; o.frequency.value = f; b.type = 'lowpass'; b.frequency.value = 2600; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 0.015); g.gain.setValueAtTime(gain, t + dur - 0.02); g.gain.linearRampToValueAtTime(0, t + dur); o.connect(b).connect(g).connect(master); o.start(t); o.stop(t + dur); },
+  whoosh(up) { this.noise(null, up ? 700 : 1300, 0.7, 0.35); },
+  tumble(p) { for (let i = 0; i < 9; i++) this.noise(p, 320 + Math.random() * 500, 0.13, 0.75, i * 0.05 + Math.random() * 0.05, 'lowpass'); },
   /** Leaves moving where OuOu hides: the only thing that gives him away. */
   rustle(p) { for (let i = 0; i < 7; i++) this.noise(p, 2300 + Math.random() * 2600, 0.09 + Math.random() * 0.1, 0.3 + Math.random() * 0.3, i * 0.1 + Math.random() * 0.06 + (i > 3 ? 0.35 : 0)); },
   giggle(p) { const n = []; for (let i = 0; i < 7; i++) n.push([330 - i * 14, 270 - i * 12, 0.085, 0.055]); this.voice(p, n, [[520, 5, 1.3], [1700, 8, 0.45], [2500, 9, 0.15]], 0.7); },
@@ -100,7 +109,7 @@ export const sound = {
     // Four gears: the note climbs, then drops at each change
     const t = ctx.currentTime, q = Math.min(3.999, k * 4), gear = Math.floor(q), rev = 0.36 + 0.5 * (gear ? 0.35 + 0.65 * (q - gear) : q) + gear * 0.035, f = 42 + 120 * rev;
     for (const [o, r] of m.osc) o.frequency.setTargetAtTime(f * r, t, 0.05);
-    m.f.frequency.setTargetAtTime(350 + 1900 * rev * (0.5 + 0.5 * load), t, 0.06); m.g.gain.setTargetAtTime(0.1 + 0.16 * rev * (0.55 + 0.45 * load), t, 0.08);
+    m.f.frequency.setTargetAtTime(350 + 1900 * rev * (0.5 + 0.5 * load), t, 0.06); m.g.gain.setTargetAtTime((0.1 + 0.16 * rev * (0.55 + 0.45 * load)) * (t < this.hush ? 0.4 : 1), t, 0.08);
     m.pan.positionX.value = p.x; m.pan.positionY.value = p.y; m.pan.positionZ.value = p.z;
   },
   crash(p, force) { this.noise(p, 240, 0.35, 0.9 * force + 0.2, 0, 'lowpass'); this.noise(p, 2600, 0.22, 0.5 * force + 0.1); for (const f of [410, 733, 1190]) this.tone(f * (0.9 + Math.random() * 0.2), 0.18, 0, 0.05 * force + 0.02); },

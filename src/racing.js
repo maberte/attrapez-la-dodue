@@ -6,6 +6,7 @@ import { fieldTexture, ground, grass, Props } from './world.js';
 import { Car } from './car.js';
 import { Character } from './characters.js';
 import { Stink } from './clothes.js';
+import { Stunts } from './stunts.js';
 
 /** Old tarmac: pale stones in dark binder, with cracks and mended patches. */
 function tarmac() {
@@ -65,6 +66,7 @@ export class RaceView {
     this.stephan.root.traverse((m) => { if (m.isMesh && /body/.test(m.material.name)) { m.material = m.material.clone(); m.material.map = null; m.material.color.set('#e4dfd0'); m.material.roughnessMap = null; m.material.roughness = 0.85; } });
     this.helmet = helmet('#e7b416', '#a3130f'); this.theirs.body.add(this.helmet);
     this.dust = new Stink(G, phone ? 14 : 34, [176, 154, 120], 4.5); this.cam = { yaw: null, back: 6.4 }; this.eye = new THREE.Vector3(); this.look = new THREE.Vector3();
+    this.stunts = new Stunts(track, (x, z) => this.level(x, z), assets.models.croissant.lods[0], G); this.stunts.attach(this.theirs.body);
     this.buildMs = performance.now() - t0;
   }
   /** Seats someone: legs under the bonnet, hands on the wheel or in the air. */
@@ -76,7 +78,7 @@ export class RaceView {
     for (const [S, k] of [['L', 1], ['R', -1]]) {
       point(b(S + '_Thigh'), b(S + '_Calf'), k * 0.12, 0.12, 1, f); point(b(S + '_Calf'), b(S + '_Foot'), 0, -0.32, 1, f);
       if (pose === 'drive') { point(b(S + '_UpperArm'), b(S + '_Forearm'), k * 0.22, -0.75, 0.6, f); const h = b(S + '_Hand'), e = b(S + '_Forearm'), a = car.turnable.rotation.z; car.wheel.updateWorldMatrix(true, false); if (h) { h.updateWorldMatrix(true, false); B.set(Math.cos(a) * 0.17 * k, Math.sin(a) * 0.17 * k + 0.03, -0.03); car.wheel.localToWorld(B); const to = B.clone(); e.updateWorldMatrix(true, false); to.sub(A.setFromMatrixPosition(e.matrixWorld)).normalize().applyQuaternion(f.clone().invert()); point(e, h, to.x, to.y, to.z, f); } }
-      else { const up = k > 0 ? -1 : 1, w = Math.sin(now * 9) * 0.35; if (up > 0) { point(b(S + '_UpperArm'), b(S + '_Forearm'), k * 0.75, 0.75, -0.1, f); point(b(S + '_Forearm'), b(S + '_Hand'), k * 0.1 + w, 1, 0, f); } else { point(b(S + '_UpperArm'), b(S + '_Forearm'), k * 0.45, -0.8, 0.35, f); point(b(S + '_Forearm'), b(S + '_Hand'), -k * 0.2, 0.05, 1, f); } }
+      else { const up = k > 0 ? -1 : 1, w = Math.sin(now * 9) * 0.35; if (up > 0 || pose === 'wave' && car.high > 0.4) { point(b(S + '_UpperArm'), b(S + '_Forearm'), k * 0.75, 0.75, -0.1, f); point(b(S + '_Forearm'), b(S + '_Hand'), k * 0.1 + w, 1, 0, f); } else { point(b(S + '_UpperArm'), b(S + '_Forearm'), k * 0.45, -0.8, 0.35, f); point(b(S + '_Forearm'), b(S + '_Hand'), -k * 0.2, 0.05, 1, f); } }
     }
   }
   stand(who, p, dt, now, gait) {
@@ -85,17 +87,20 @@ export class RaceView {
   }
   /** Height underfoot, on the road or beside it. */
   level(x, z) { const r = this.track.near(x, z), d = Math.abs(r.d); return d < 4.9 && r.dist < 6 ? r.y + 0.05 * (1 - (d / 4.86) ** 2) : this.track.height(x, z); }
+  land(car) { const p = car.root.position; for (let i = 0; i < 6; i++) this.dust.puff(p.x + (Math.random() - 0.5) * 2, p.y + 0.2, p.z + (Math.random() - 0.5) * 2); }
   show(on) { this.group.visible = on; if (!on) { const { olivier, ouou, suzie } = this.cast; for (const w of [olivier, ouou, suzie]) { this.scene.add(w.root); w.root.rotation.set(0, 0, 0); } } this.cam.yaw = null; }
 
   update(dt, now, race, eye) {
     const { olivier, ouou, suzie } = this.cast, party = race.phase === 'won', T = this.track;
     for (const [car, c] of [[this.mine, race.me], [this.theirs, race.them]]) {
       const p = T.at(c.s, c.d), ahead = T.at(c.s + 1.3, c.d + 1.3 * Math.sin(c.psi)), behind = T.at(c.s - 1.3, c.d - 1.3 * Math.sin(c.psi)), y1 = this.level(ahead.x, ahead.z), y0 = this.level(behind.x, behind.z), side = T.at(c.s, c.d + 0.8), other = T.at(c.s, c.d - 0.8), bank = Math.atan((this.level(other.x, other.z) - this.level(side.x, side.z)) / 1.6);
-      p.y = (y0 + y1) / 2; car.pose(dt, now, c, p, Math.atan((y1 - y0) / 2.6), bank);
-      if (c.v > 5 && (Math.abs(c.d) > ROAD - 0.7 || race.phase === 'spin' && c === race.them)) this.dust.puff(behind.x, p.y + 0.3, behind.z);
+      p.y = (y0 + y1) / 2 + c.h; car.high = c.h; car.pose(dt, now, c, p, Math.atan((y1 - y0) / 2.6) * (c.fly ? 0.3 : 1) + c.tilt, bank);
+      if (c.roll) { const up = A.set(0, 0.7, 0).applyQuaternion(car.root.quaternion).clone(); car.root.rotateZ(c.roll); car.root.position.add(up).sub(A.set(0, 0.7, 0).applyQuaternion(car.root.quaternion)); } // turns about its middle
+      if (c.v > 5 && !c.fly && (Math.abs(c.d) > ROAD - 0.7 || race.phase === 'spin' && c === race.them)) this.dust.puff(behind.x, p.y + 0.3, behind.z);
       car.root.updateWorldMatrix(true, true);
     }
     this.dust.update(dt, null);
+    this.stunts.update(dt, now, race, this.mine.body.localToWorld(B.set(0.8, 1.2, 0.2)).clone(), this.theirs.body);
     this.sit(this.stephan, this.theirs, 0.35, 'drive', dt, now);
     const head = this.stephan.root.getObjectByName('Bip01_Head'); if (head) { head.updateWorldMatrix(true, false); this.helmet.position.copy(this.theirs.body.worldToLocal(A.setFromMatrixPosition(head.matrixWorld))); this.helmet.position.y += 0.085; this.helmet.position.z += 0.02; this.helmet.rotation.y = race.phase === 'drive' && Math.abs(race.gap) < 7 ? (race.me.d < race.them.d ? 0.7 : -0.7) : 0; }
     const o = race.olivier, u = race.ouou;
@@ -116,7 +121,7 @@ export class RaceView {
     } else if (['drive', 'spin', 'lost'].includes(race.phase)) {
       const p = T.at(c.s, c.d), want = p.rot - c.psi * 0.55; if (!this.cam.chase) { this.cam.chase = true; this.cam.yaw = want; k = 1; } else { this.cam.yaw += Math.atan2(Math.sin(want - this.cam.yaw), Math.cos(want - this.cam.yaw)) * (1 - Math.exp(-7 * dt)); k = 1; }
       const y = this.cam.yaw, d = 5.7 + c.v * 0.025, x = p.x - Math.sin(y) * d, z = p.z - Math.cos(y) * d; this.cam.y = this.cam.y === undefined || Math.abs(this.cam.y - p.y) > 6 ? p.y : this.cam.y + (p.y - this.cam.y) * (1 - Math.exp(-9 * dt));
-      this.eye.set(x, Math.max(this.level(x, z) + 0.8, this.cam.y + 2.15), z); this.look.set(p.x + Math.sin(y) * 7, p.y + 0.75, p.z + Math.cos(y) * 7); if (this.mine.shake > 0.02) this.eye.y += (Math.random() - 0.5) * 0.12 * this.mine.shake;
+      this.cam.h = (this.cam.h || 0) + (c.h - (this.cam.h || 0)) * (1 - Math.exp(-6 * dt)); this.eye.set(x, Math.max(this.level(x, z) + 0.8, this.cam.y + 2.15 + this.cam.h * 0.55), z); this.look.set(p.x + Math.sin(y) * 7, p.y + 0.75 + this.cam.h * 0.7, p.z + Math.cos(y) * 7); if (this.mine.shake > 0.02) this.eye.y += (Math.random() - 0.5) * 0.12 * this.mine.shake;
       aim = fov + Math.min(22, c.v * 0.36) + (c.boost ? 5 : 0);
     } else return false;
     camera.position.lerp(this.eye, k); camera.lookAt(this.look); if (Math.abs(camera.fov - aim) > 0.05) { camera.fov += (aim - camera.fov) * (1 - Math.exp(-4 * dt)); camera.updateProjectionMatrix(); }

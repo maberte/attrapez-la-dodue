@@ -37,6 +37,11 @@ export function sing(rate, syllables, { size = 1, breath = 0.05, rough = 0.05, e
     for (let k = 0; k < OU.length; k++) { const m = mem[k], y = co[k][0] * x + co[k][1] * m[0] + co[k][2] * m[1]; m[1] = m[0]; m[0] = y; x = y; }
     const y = x - 0.93 * pre + 0.05 * x; pre = x; dry[i] = y + (rnd() - 0.5) * breath * 0.02 * amp * g; // a shout is brighter than speech
   }
+  return finish(dry, rate, echo, rnd);
+}
+/** Evens out the level, strains the loudest parts and adds the echo of the open air. */
+export function finish(dry, rate, echo, rnd) {
+  const n = dry.length;
   // Level, then a little strain in the loudest parts
   let top = 0; for (const v of dry) top = Math.max(top, Math.abs(v)); for (let i = 0; i < n; i++) dry[i] = Math.tanh(dry[i] / top * 1.7) / Math.tanh(1.7);
   // The park answers: scattered, duller and duller returns from walls and trees

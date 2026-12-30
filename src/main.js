@@ -94,8 +94,10 @@ function setSky(hdr) {
 // ---------- Input ----------
 /** True while the player is in control, in the park or in the race. */
 const live = () => !paused && (racing ? race.active : game?.phase === 'play');
+/** The croissant and voice buttons do their own thing in the car: throw one at Stephan's window, and sound the horn. */
+const bait = () => { if (racing || game.pocket) once.bait = true; else toast(t().none); }, call = () => { if (racing) once.horn = true; else shout(); };
 let held = false; // the big touch button is down
-const keys = new Set(), once = { lunge: false, bait: false, seek: false };
+const keys = new Set(), once = { lunge: false, bait: false, seek: false, horn: false };
 let yaw = 0, pitch = 0.16, ready = false;
 const MOVES = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] }; // physical keys: also ZQSD on AZERTY
 addEventListener('keydown', (e) => {
@@ -103,8 +105,8 @@ addEventListener('keydown', (e) => {
   if (live()) {
     if (e.code in MOVES || e.code === 'Space') e.preventDefault();
     if (!e.repeat && e.code === 'Space') once.lunge = true;
-    if (!racing && !e.repeat && e.code === 'KeyF') { if (game.pocket) once.bait = true; else toast(t().none); }
-    if (!racing && !e.repeat && e.code === 'KeyE') shout();
+    if (!e.repeat && e.code === 'KeyF') bait();
+    if (!e.repeat && e.code === 'KeyE') call();
     if (!racing && !e.repeat && e.code === 'KeyR') once.seek = true;
     if (e.code === 'Escape' || e.code === 'KeyP') pause();
   }
@@ -150,8 +152,8 @@ if (touch) {
   const playing = live;
   $('tDive').addEventListener('pointerdown', (e) => { if (playing()) { once.lunge = true; held = true; try { e.target.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ } } });
   for (const k of ['pointerup', 'pointercancel']) $('tDive').addEventListener(k, () => { held = false; });
-  $('tBait').addEventListener('pointerdown', () => { if (!playing()) return; if (game.pocket) once.bait = true; else toast(t().none); });
-  $('tShout').addEventListener('pointerdown', () => { if (playing()) shout(); });
+  $('tBait').addEventListener('pointerdown', () => { if (playing()) bait(); });
+  $('tShout').addEventListener('pointerdown', () => { if (playing()) call(); });
   $('tSeek').addEventListener('pointerdown', () => { if (playing()) once.seek = true; });
   $('tPause').onclick = () => { if (playing()) pause(); };
   document.addEventListener('visibilitychange', () => { if (document.hidden && playing()) pause(); });
@@ -370,7 +372,7 @@ function startRace() {
   after = 0; yelling = sayT = ear = 0; for (const s of stink.list) s.visible = false; $('stink').style.opacity = 0; $('shout').classList.remove('on'); $('say').classList.remove('on'); $('ear').classList.remove('on');
   if (game.phase === 'ready') game.start(); game.events.length = 0; game.phase = 'won'; paused = false; held = false; keys.clear(); once.lunge = false; outfit.set(game.thrown);
   $('fade').classList.remove('go'); void $('fade').offsetWidth; $('fade').classList.add('go');
-  race.reset(); setRacing(true); race.start();
+  once.bait = once.horn = false; $('pocket').textContent = ''; race.reset(); raceView.stunts.reset(); setRacing(true); race.start();
 }
 function handleRace(e) {
   const L = t(), at = raceView.theirs.root.position, us = raceView.mine.root.position;
@@ -380,6 +382,18 @@ function handleRace(e) {
     case 'go': toast(L.race, 3.2); sound.skid(at, 0.9); sound.bark(us, 2); suzie.bark(); break;
     case 'swerve': toast(L.swerve, 1); sound.skid(at, 0.4); break;
     case 'bump': sound.crash(at, e.force); raceView.mine.shake = raceView.theirs.shake = 0.3 + e.force; if (navigator.vibrate && touch) navigator.vibrate(30 + 60 * e.force); break;
+    case 'angry': sayT = Math.max(1.8, sound.rage(at) - 0.9); break;
+    case 'horn': sound.horn(); break;
+    case 'jump': if (e.mine) { sound.whoosh(true); if (!tricked) toast(touch ? L.trickTouch : L.trick, 1.1); } else sound.yelp(at); break;
+    case 'roll': tricked = true; toast(L.roll, 1.4); sound.whoosh(); sound.bark(us, 1); suzie.bark(); break;
+    case 'land': { const w = e.mine ? raceView.mine : raceView.theirs, f = Math.min(1, e.fall / 9); w.shake = 0.5 + f * 0.6; raceView.land(w); sound.noise(w.root.position, 130, 0.35, 1.1 * f + 0.2, 0, 'lowpass'); sound.skid(w.root.position, 0.25); if (e.mine && touch && navigator.vibrate) navigator.vibrate(60); break; }
+    case 'roof': toast(L.roof, 1.8); sound.crash(at, 1); sound.yelp(at); raceView.theirs.shake = 1.2; break;
+    case 'boxes': raceView.stunts.burst(e.i, e.v); sound.tumble(e.mine ? us : at); if (e.mine) { toast(L.boxes, 1.2); raceView.mine.shake = 0.6; } break;
+    case 'snack': sound.pickup(); break;
+    case 'throw': sound.whoosh(true); break;
+    case 'empty': toast(L.none, 1); break;
+    case 'short': toast(L.short, 1.2); break;
+    case 'splat': toast(L.splat, 2); sound.squelch(); sound.skid(at, 0.9); sound.giggle(us); break;
     case 'verge': toast(L.verge(e.left), 2); sound.skid(at, 0.7); sound.yelp(at); break;
     case 'forced': toast(L.forced, 2.6); sound.skid(at, 1.5); sound.crash(at, 0.8); sound.yelp(at); break;
     case 'out': toast(L.out, 2.4); sound.bark(us, 2); suzie.bark(); break;
@@ -390,6 +404,7 @@ function handleRace(e) {
     case 'lost': sound.lose(); document.exitPointerLock?.(); show('escaped'); break;
   }
 }
+let tricked = false; // the hint about the trick goes away once it has been done
 function raceStep(dt, now) {
   if (race.active && !paused) {
     let mx = 0, mz = 0; for (const k of keys) if (MOVES[k]) { mx += MOVES[k][0]; mz += MOVES[k][1]; }
@@ -399,10 +414,11 @@ function raceStep(dt, now) {
       const fx = -Math.sin(yaw), fz = -Math.cos(yaw), q = push > 0.12 ? push / Math.min(1, push * 1.25) : Math.hypot(mx, mz) || 1;
       input = { x: (fx * mz - fz * mx) / q, z: (fz * mz + fx * mx) / q, sprint: shift || push > 0.93, lunge: once.lunge };
     } else input = touch && !mx && !mz // on a phone the car accelerates by itself; pulling the stick down brakes
-      ? { steer: Math.abs(stick.x) < 0.08 ? 0 : Math.sign(stick.x) * Math.pow(Math.abs(stick.x), 1.3), gas: stick.y < 0.6, brake: stick.y >= 0.6, turbo: held, skip: once.lunge }
-      : { steer: mx, gas: mz > 0, brake: mz < 0, turbo: keys.has('Space') || shift, skip: once.lunge };
-    once.lunge = once.bait = once.seek = false;
-    for (let left = dt; left > 1e-4; left -= 0.034) { race.update(Math.min(left, 0.034), input); input.lunge = input.skip = false; }
+      ? { steer: Math.abs(stick.x) < 0.08 ? 0 : Math.sign(stick.x) * Math.pow(Math.abs(stick.x), 1.3), gas: stick.y < 0.6, brake: stick.y >= 0.6, turbo: held, skip: once.lunge, tap: once.lunge }
+      : { steer: mx, gas: mz > 0, brake: mz < 0, turbo: keys.has('Space') || shift, skip: once.lunge, tap: once.lunge };
+    input.throw = once.bait; input.horn = once.horn; if (race.phase === 'foot' && once.horn) sound.yell(null);
+    once.lunge = once.bait = once.seek = once.horn = false;
+    for (let left = dt; left > 1e-4; left -= 0.034) { race.update(Math.min(left, 0.034), input); input.lunge = input.skip = input.tap = input.throw = input.horn = false; }
   }
   for (const e of race.events.splice(0)) handleRace(e);
   if (!racing) return;
@@ -416,7 +432,10 @@ function raceStep(dt, now) {
   const o = race.olivier;
   if (!raceView.film(dt, race, camera, baseFov)) aim(dt, now, o, (x, z) => raceView.level(x, z), race.phase === 'won');
   $('clock').textContent = mmss(Math.ceil(race.time)); $('clock').classList.toggle('low', race.phase === 'drive' && race.time < 30);
-  $('catches').textContent = '●'.repeat(race.shoves) + '○'.repeat(Math.max(0, SHOVES - race.shoves)); $('pocket').textContent = race.phase === 'drive' ? `${Math.round(race.me.v * 3.6)} km/h` : '';
+  $('catches').textContent = '●'.repeat(race.shoves) + '○'.repeat(Math.max(0, SHOVES - race.shoves)); $('pocket').textContent = race.phase === 'drive' ? `🥐 × ${race.snacks} · ${Math.round(race.me.v * 3.6)} km/h` : '';
+  if (!paused) sayT -= dt; const talk = sayT > 0; // Stephan's words over his car
+  if (talk) { const p = raceView.theirs.root.position; $('say').textContent = t().angry; mouth.set(p.x, p.y + 1.75, p.z).project(camera); if (mouth.z < 1) $('say').style.transform = `translate(-50%,-100%) translate(${Math.max(130, Math.min(innerWidth - 130, (mouth.x * 0.5 + 0.5) * innerWidth))}px,${Math.max(110, (0.5 - mouth.y * 0.5) * innerHeight)}px)`; }
+  $('say').classList.toggle('on', talk && mouth.z < 1);
   $('breath').firstElementChild.style.transform = `scaleX(${race.me.turbo})`; $('breath').classList.toggle('winded', !!race.me.dry); $('breath').style.opacity = race.phase === 'drive' ? 1 : 0;
   if (performance.now() > toastEnd) $('toast').classList.remove('on');
 }

@@ -25,7 +25,7 @@ function sides({ base, light, accent, number, name, second }) {
       plate(g, X(0.24), Y(0.69), 0.43 * PX, number);
       write(g, name, X(-0.68), Y(0.845), 0.1 * PX, light, { slant: -0.2, max: 0.6 * PX }); write(g, second, X(-0.68), Y(0.755), 0.062 * PX, light, { slant: -0.2, max: 0.5 * PX });
       write(g, 'CROISSANT', X(1.2), Y(0.755), 0.075 * PX, light, { slant: -0.25, max: 0.52 * PX });
-      write(g, 'LA DODUE', X(-1.62), Y(0.83), 0.085 * PX, base, { slant: -0.25, max: 0.5 * PX }); write(g, 'SUZIE', X(-1.86), Y(0.6), 0.07 * PX, accent, { slant: -0.25 }); write(g, 'BOULANGERIE', X(0.1), Y(0.4), 0.062 * PX, base, { slant: -0.2, max: 0.7 * PX });
+      write(g, 'LA DODUE', X(-1.62), Y(0.83), 0.085 * PX, base, { slant: -0.25, max: 0.5 * PX }); write(g, second, X(-1.86), Y(0.6), 0.07 * PX, accent, { slant: -0.25 }); write(g, 'BOULANGERIE', X(0.1), Y(0.4), 0.062 * PX, base, { slant: -0.2, max: 0.7 * PX });
       g.restore();
     }
   });
