@@ -1,11 +1,28 @@
 // All sounds are synthesised, so there are no audio files to load.
 import { shout, tease } from './voice.js';
 let ctx, master, noiseBuf;
+/** iPhones treat web sounds like ringtones: silent mode mutes them. Asking for "playback" makes them behave like a video. */
+let quiet;
+function session(on) {
+  try {
+    if (navigator.audioSession) { navigator.audioSession.type = on ? 'playback' : 'ambient'; return; }
+    if (!/iP(hone|ad|od)/.test(navigator.userAgent) && !(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return;
+    // Older iPhones: an audio element playing silence has the same effect
+    if (!quiet) { const n = 8000, b = new DataView(new ArrayBuffer(44 + n)), w = (o, t) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0))); w(0, 'RIFF'); b.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 8000, true); b.setUint32(28, 8000, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true); w(36, 'data'); b.setUint32(40, n, true); for (let i = 0; i < n; i++) b.setUint8(44 + i, 128); quiet = new Audio(URL.createObjectURL(new Blob([b], { type: 'audio/wav' }))); quiet.loop = true; quiet.setAttribute('playsinline', ''); }
+    if (on) quiet.play().catch(() => {}); else quiet.pause();
+  } catch { /* the phone decides */ }
+}
+/** Phones stop the sound after a call, a lock or an app switch, and only start it again during a touch. */
+const wake = () => { if (!ctx || document.hidden) return; if (ctx.state !== 'running') ctx.resume().catch(() => {}); if (quiet?.paused && sound.on) quiet.play().catch(() => {}); };
+for (const e of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(e, wake, { capture: true, passive: true });
+document.addEventListener('visibilitychange', wake);
+
 export const sound = {
   on: true,
   init() {
-    if (ctx) return ctx.resume();
-    ctx = new AudioContext();
+    session(this.on);
+    if (ctx) return wake();
+    ctx = new (window.AudioContext || window.webkitAudioContext)(); ctx.resume();
     master = ctx.createGain(); master.gain.value = this.on ? 0.8 : 0; master.connect(ctx.destination);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -19,7 +36,7 @@ export const sound = {
     const bird = () => { if (ctx.state === 'running') this.bird(); setTimeout(bird, 2500 + Math.random() * 6000); };
     setTimeout(bird, 1500);
   },
-  set(on) { this.on = on; if (master) master.gain.setTargetAtTime(on ? 0.8 : 0, ctx.currentTime, 0.05); },
+  set(on) { this.on = on; session(on); wake(); if (master) master.gain.setTargetAtTime(on ? 0.8 : 0, ctx.currentTime, 0.05); },
   listener(x, y, z, fx, fz) {
     if (!ctx) return;
     const l = ctx.listener;
