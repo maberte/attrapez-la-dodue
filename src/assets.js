@@ -79,6 +79,8 @@ export async function loadAssets(progress, lite) {
       out.textures[name] = t;
     }));
   for (const [name, file] of Object.entries(index.characters || {})) job(gltf.loadAsync(BASE + file).then((g) => { out.characters[name] = g; }));
+  if (index.characters) job(tl.loadAsync(BASE + 'models/ouou_under.webp').then((t) => { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = lite ? 2 : 8; out.under = t; }).catch(() => {}));
+  if (index.characters) job(gltf.loadAsync(BASE + 'models/rally.glb').then((g) => { out.rally = g.scene; }));
   if (index.hdr) job(new HDRLoader().loadAsync(BASE + index.hdr).then((t) => { t.mapping = THREE.EquirectangularReflectionMapping; out.hdr = t; }));
   await Promise.all(jobs);
   progress(1);

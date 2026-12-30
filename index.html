@@ -10,21 +10,24 @@
 <body>
 <canvas id="view"></canvas>
 <div id="hud" hidden>
+  <div id="stink"></div>
   <div id="clock">4:00</div>
   <div id="catches"></div>
   <div id="pocket"></div>
   <div id="breath"><i></i></div>
+  <div id="fade"></div>
   <div id="toast" role="status"></div>
   <div id="ear"></div>
   <div id="shout"></div>
   <div id="say"></div>
-  <div id="touch" hidden><div id="stick"><i></i></div><button id="tDive"></button><button id="tBait">🥐</button><button id="tPause" aria-label="Pause">❚❚</button></div>
+  <div id="touch" hidden><div id="stick"><i></i></div><button id="tDive"></button><button id="tBait">🥐</button><button id="tShout">📣</button><button id="tSeek">🐕</button><button id="tPause" aria-label="Pause">❚❚</button></div>
 </div>
 <div id="panel"><div id="card">
   <h1>Attrapez la dodue</h1>
   <p id="lead"></p>
   <div id="keys"></div>
-  <button id="go" disabled></button>
+  <div id="missions"><button id="m1" disabled><b></b><span></span></button><button id="m2" disabled><b></b><span></span></button></div>
+  <div id="acts"><button id="go" disabled></button><button id="menu"></button></div>
   <div id="row"><button id="lang"></button><button id="quality"></button><button id="sound"></button></div>
 </div></div>
 <script type="module" src="/src/main.js"></script>

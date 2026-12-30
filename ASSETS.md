@@ -1,6 +1,6 @@
 # Files the game needs
 
-167 files, 474.9 MB in total. Poly Haven files are CC0 (public domain). Microsoft Rocketbox files are under the MIT licence.
+170 files, 477.0 MB in total. Poly Haven files are CC0 (public domain). Microsoft Rocketbox files are under the MIT licence. The rally car is CC0 (tevy.dev, Rally Car v1).
 
 | File | Size | Source |
 |---|---|---|
@@ -171,3 +171,6 @@
 | rocketbox/m014_head_normal.tga | 12.6 MB | raw.githubusercontent.com |
 | rocketbox/m014_head_specular.tga | 12.6 MB | raw.githubusercontent.com |
 | rocketbox/m014_opacity_color.tga | 16.8 MB | raw.githubusercontent.com |
+| models/rally-car/lod0.glb | 1.6 MB | tevy.dev |
+| models/rally-car/lod1.glb | 0.3 MB | tevy.dev |
+| models/rally-car/lod2.glb | 0.1 MB | tevy.dev |

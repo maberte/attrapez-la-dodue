@@ -2,7 +2,7 @@
 
 A 3D game for the browser. Olivier follows a trail of croissants to find his friend OuOu, then has to catch him three times.
 
-Suzie, a black Labrador, follows Olivier, sits when he stops, and barks when someone is spotted. Pat hides in the park too: catch him for 10 extra seconds, and he says he is injured, has to stop playing, and limps off for the rest of the game.
+Suzie, a black Labrador, follows Olivier, sits when he stops, and barks when someone is spotted. Press R (🐕 on a phone) to have her search: she leads the way to OuOu, never more than 5 m from Olivier. Press again to call her back. When chased, OuOu throws his stinky clothes at Olivier (boxing gloves, robe, boxing boots, shorts). A hit slows Olivier for a few seconds, a swerve dodges it, and OuOu ends up in his T-shirt and boxer shorts. The menu offers two missions, in any order. The first is the park. In the second, OuOu runs to a car driven by Stephan. Olivier follows in his own, with Suzie beside him, and has to push them onto the verge four times; then OuOu gets out for a last catch on foot. Pat hides in the park too: catch him for 10 extra seconds, and he says he is injured, has to stop playing, and limps off for the rest of the game.
 
 ## Play or change it on this computer
 
@@ -21,7 +21,7 @@ A bot plays games 1 to 10 and reports how many it wins. Add `pat` at the end to 
 
     node test/voice.mjs sound-samples
 
-Measures the voices of Olivier and OuOu and saves them as WAV files to listen to. Olivier shouts about every 4 seconds next to OuOu and every 14 seconds from far away (`yellGap` in `src/main.js`).
+Measures Olivier's voice and saves it as a WAV file to listen to. Olivier shouts when the player presses E, or 📣 on a phone.
 
 ## Publish on Azure Static Web Apps
 
@@ -42,6 +42,7 @@ Or, from a GitHub repository, choose these build settings in the Azure portal: a
     node tools/fetch-assets.mjs
     node tools/build-props.mjs
     node tools/build-people.mjs
+    node tools/build-car.mjs
     node tools/build-dog.mjs
 
 Run the two build scripts again with the environment variable `LITE=1` for the phone version. Sources and licences are in `ASSETS.md` and `public/credits.txt`.

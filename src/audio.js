@@ -1,5 +1,5 @@
 // All sounds are synthesised, so there are no audio files to load.
-import { shout, tease } from './voice.js';
+import { shout } from './voice.js';
 let ctx, master, noiseBuf;
 /** iPhones treat web sounds like ringtones: silent mode mutes them. Asking for "playback" makes them behave like a video. */
 let quiet;
@@ -62,10 +62,10 @@ export const sound = {
       t += dur + gap;
     }
   },
-  // Olivier's shout and OuOu's teasing call come from the voice model. A few versions are made at the start, so no two in a row are the same.
-  takes: { shout: [], tease: [] },
+  // Olivier's shout comes from the voice model; OuOu never calls. A few versions are made at the start, so no two in a row are the same.
+  takes: { shout: [] },
   record() {
-    const make = { shout, tease }, todo = ['shout', 'tease', 'shout', 'tease', 'shout', 'shout'];
+    const make = { shout }, todo = ['shout', 'shout', 'shout', 'shout'];
     const next = () => { const k = todo.shift(); if (!k) return; const d = make[k](ctx.sampleRate), b = ctx.createBuffer(1, d.length, ctx.sampleRate); b.copyToChannel(d, 0); this.takes[k].push(b); setTimeout(next, 120); };
     next();
   },
@@ -75,11 +75,36 @@ export const sound = {
     const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = list.at(-1); s.playbackRate.value = 0.98 + Math.random() * 0.04; g.gain.value = gain; s.connect(g).connect(this.at(p, ref)); s.start(); return s.buffer.duration;
   },
   yell(p) { return this.say('shout', p, 0.85, 9); },
-  call(p) { return this.say('tease', p, 0.95, 9); },
+  /** Leaves moving where OuOu hides: the only thing that gives him away. */
+  rustle(p) { for (let i = 0; i < 7; i++) this.noise(p, 2300 + Math.random() * 2600, 0.09 + Math.random() * 0.1, 0.3 + Math.random() * 0.3, i * 0.1 + Math.random() * 0.06 + (i > 3 ? 0.35 : 0)); },
   giggle(p) { const n = []; for (let i = 0; i < 7; i++) n.push([330 - i * 14, 270 - i * 12, 0.085, 0.055]); this.voice(p, n, [[520, 5, 1.3], [1700, 8, 0.45], [2500, 9, 0.15]], 0.7); },
   yelp(p) { this.voice(p, [[260, 480, 0.28]], [[640, 5, 1.3], [1150, 7, 0.7], [2500, 9, 0.12]], 0.8); },
   // Pat: a yelp of pain, then a groan
   ouch(p) { this.voice(p, [[230, 330, 0.16, 0.03], [320, 170, 0.42, 0.3], [170, 125, 0.7]], [[760, 5, 1.2], [1250, 7, 0.6], [2500, 9, 0.12]], 0.8); },
+  // Olivier hit by a smelly garment: a soft thud, then two coughs
+  squelch() { this.noise(null, 260, 0.2, 0.7, 0, 'lowpass'); },
+  cough() { for (const [d, f] of [[0.35, 700], [0.62, 600]]) { this.noise(null, f, 0.16, 0.5, d); this.noise(null, 1700, 0.1, 0.2, d); } },
+  /** One running engine. key: which car; k: 0 idle to 1 flat out; null stops it. */
+  motors: {},
+  engine(key, k, p, load = 1) {
+    if (!ctx) return;
+    let m = this.motors[key];
+    if (k === null) { if (m) { m.g.gain.setTargetAtTime(0, ctx.currentTime, 0.15); for (const o of m.all) o.stop(ctx.currentTime + 1); delete this.motors[key]; } return; }
+    if (!m) {
+      m = this.motors[key] = { all: [], g: ctx.createGain(), f: ctx.createBiquadFilter(), pan: ctx.createPanner() }; m.g.gain.value = 0; m.f.type = 'lowpass'; m.f.Q.value = 1.4; m.pan.refDistance = 5; m.pan.rolloffFactor = 1.1;
+      const shape = ctx.createWaveShaper(), c = new Float32Array(257); for (let i = 0; i < 257; i++) c[i] = Math.tanh((i / 128 - 1) * 2.6); shape.curve = c;
+      m.osc = [[1, 'sawtooth', 0.5], [0.5, 'square', 0.32], [2.01, 'sawtooth', 0.16]].map(([r, type, v]) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; g.gain.value = v; o.connect(g).connect(shape); o.start(); m.all.push(o); return [o, r]; });
+      const n = ctx.createBufferSource(), ng = ctx.createGain(); n.buffer = noiseBuf; n.loop = true; ng.gain.value = 0.12; n.connect(ng).connect(shape); n.start(); m.all.push(n);
+      shape.connect(m.f).connect(m.g).connect(m.pan).connect(master);
+    }
+    // Four gears: the note climbs, then drops at each change
+    const t = ctx.currentTime, q = Math.min(3.999, k * 4), gear = Math.floor(q), rev = 0.36 + 0.5 * (gear ? 0.35 + 0.65 * (q - gear) : q) + gear * 0.035, f = 42 + 120 * rev;
+    for (const [o, r] of m.osc) o.frequency.setTargetAtTime(f * r, t, 0.05);
+    m.f.frequency.setTargetAtTime(350 + 1900 * rev * (0.5 + 0.5 * load), t, 0.06); m.g.gain.setTargetAtTime(0.1 + 0.16 * rev * (0.55 + 0.45 * load), t, 0.08);
+    m.pan.positionX.value = p.x; m.pan.positionY.value = p.y; m.pan.positionZ.value = p.z;
+  },
+  crash(p, force) { this.noise(p, 240, 0.35, 0.9 * force + 0.2, 0, 'lowpass'); this.noise(p, 2600, 0.22, 0.5 * force + 0.1); for (const f of [410, 733, 1190]) this.tone(f * (0.9 + Math.random() * 0.2), 0.18, 0, 0.05 * force + 0.02); },
+  skid(p, long = 0.7) { this.noise(p, 1900, long, 0.55); this.noise(p, 1250, long * 0.8, 0.4, 0.05); },
   // Suzie: short, deep barks
   bark(p, n = 2) { const N = []; for (let i = 0; i < n; i++) N.push([310, 150, 0.13, 0.19]); this.voice(p, N, [[480, 3, 1.5], [1050, 4, 0.9], [2100, 6, 0.25]], 0.9, 6); for (let i = 0; i < n; i++) this.noise(p, 900, 0.12, 0.3, 0.02 + i * 0.32); },
   puff(p) { for (let i = 0; i < 4; i++) this.noise(p, 900, 0.22, 0.16, i * 0.42); },

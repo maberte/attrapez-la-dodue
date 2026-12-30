@@ -6,31 +6,32 @@ export const wind = { value: 0 };
 const SIZE = 184; // metres covered by the ground
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 
-/** R = height, G = bare earth, B = grass length */
-function fieldTexture(layout) {
+/** R = height, G = bare earth, B = grass length. read(x, z) gives those three. */
+export function fieldTexture(size, read) {
   const n = 512, d = new Uint16Array(n * n * 4), half = THREE.DataUtils.toHalfFloat; // half floats can be smoothed on every phone
   for (let j = 0; j < n; j++)
     for (let i = 0; i < n; i++) {
-      const x = ((i + 0.5) / n - 0.5) * SIZE, z = ((j + 0.5) / n - 0.5) * SIZE, k = (j * n + i) * 4;
-      const edge = noise(x * 0.9, z * 0.9) * 0.9;
-      const path = 1 - clamp((pathDistance(x, z) - 0.7 - edge) / 0.9);
-      const inside = Math.abs(x - COTTAGE.x) < COTTAGE.w / 2 && Math.abs(z - COTTAGE.z) < COTTAGE.d / 2 ? 0.85 : 0;
-      const earth = Math.max(path, inside);
-      d[k] = half(heightAt(x, z));
-      d[k + 1] = half(earth);
-      let g = (1 - earth) * (0.45 + 0.75 * noise(x * 0.13 + 40, z * 0.13));
-      for (const c of layout.circles) { const q = Math.hypot(c.x - x, c.z - z); if (q < c.r + 0.1) g = 0; }
-      d[k + 2] = half(g); d[k + 3] = half(1);
+      const [h, earth, blades] = read(((i + 0.5) / n - 0.5) * size, ((j + 0.5) / n - 0.5) * size), k = (j * n + i) * 4;
+      d[k] = half(h); d[k + 1] = half(earth); d[k + 2] = half(blades); d[k + 3] = half(1);
     }
   const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.HalfFloatType);
   t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
   return t;
 }
+const parkField = (layout) => fieldTexture(SIZE, (x, z) => {
+      const edge = noise(x * 0.9, z * 0.9) * 0.9;
+      const path = 1 - clamp((pathDistance(x, z) - 0.7 - edge) / 0.9);
+      const inside = Math.abs(x - COTTAGE.x) < COTTAGE.w / 2 && Math.abs(z - COTTAGE.z) < COTTAGE.d / 2 ? 0.85 : 0;
+      const earth = Math.max(path, inside);
+      let g = (1 - earth) * (0.45 + 0.75 * noise(x * 0.13 + 40, z * 0.13));
+      for (const c of layout.circles) { const q = Math.hypot(c.x - x, c.z - z); if (q < c.r + 0.1) g = 0; }
+      return [heightAt(x, z), earth, g];
+});
 
-function ground(assets, field) {
-  const geo = new THREE.PlaneGeometry(SIZE, SIZE, 300, 300).rotateX(-Math.PI / 2);
+export function ground(assets, field, size = SIZE, height = heightAt, parts = 300, tint = 'vec3(1.)') {
+  const geo = new THREE.PlaneGeometry(size, size, parts, parts).rotateX(-Math.PI / 2);
   const p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) p.setY(i, heightAt(p.getX(i), p.getZ(i)));
+  for (let i = 0; i < p.count; i++) p.setY(i, height(p.getX(i), p.getZ(i)));
   geo.computeVertexNormals();
   const T = assets.textures, m = new THREE.MeshStandardMaterial({ roughness: 1, color: '#ffffff' });
   const tex = !!(T.grass_diff && T.dirt_diff && T.leaves_diff);
@@ -46,25 +47,26 @@ function ground(assets, field) {
       // Two scales mixed by noise, so the texture does not visibly repeat
       vec3 two(sampler2D t, vec2 p){ return mix(texture2D(t,p*.42).rgb, texture2D(t,mat2(.8,-.6,.6,.8)*p*.27).rgb, smoothstep(.35,.65,nn(p*.3))); }`)
       .replace('#include <map_fragment>', `
-      vec2 fuv = vW.xz/${SIZE.toFixed(1)}+.5;
+      vec2 fuv = vW.xz/${size.toFixed(1)}+.5;
       gDirt = smoothstep(.25,.75, texture2D(uField,fuv).g + (nn(vW.xz*3.)-.5)*.35);
       gLeaf = smoothstep(.62,.8, nn(vW.xz*.09+9.)) * .7;
       ${tex ? `vec3 cG = two(map, vW.xz)*vec3(.42,.57,.25), cD = two(tDirt, vW.xz), cL = two(tLeaf, vW.xz);
       diffuseColor.rgb = mix(mix(cG,cL,gLeaf),cD,gDirt);`
       : `diffuseColor.rgb = mix(mix(vec3(.12,.17,.045),vec3(.16,.13,.06),gLeaf),vec3(.27,.2,.13),gDirt)*(.7+.6*nn(vW.xz*7.));`}
-      diffuseColor.rgb *= .82+.36*nn(vW.xz*.05);`);
+      diffuseColor.rgb *= (.82+.36*nn(vW.xz*.05)) * ${tint};`);
     if (tex) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `
       vec2 nuv = vW.xz*.42;
       vec3 mapN = mix(mix(texture2D(normalMap,nuv).xyz,texture2D(tLeafN,nuv).xyz,gLeaf),texture2D(tDirtN,nuv).xyz,gDirt)*2.-1.;
       normal = normalize(normal + (viewMatrix*vec4(mapN.x,0.,-mapN.y,0.)).xyz*.9);`);
   };
+  m.customProgramCacheKey = () => 'ground' + size; // the size is written into the shader
   const mesh = new THREE.Mesh(geo, m);
   mesh.receiveShadow = true;
   return mesh;
 }
 
 /** Blades live in a square that wraps around the camera, so the lawn is endless at a fixed cost. */
-function grass(field, count, S, wide) {
+export function grass(field, count, S, wide, size = SIZE, half = HALF) {
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -0.75, 0.45, 0, 0.75, 0.45, 0, 0, 1, 0], 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(5).fill([0, 1, 0]).flat(), 3));
@@ -81,10 +83,10 @@ function grass(field, count, S, wide) {
       attribute vec4 aB; uniform sampler2D uField; uniform vec3 uEye; uniform vec3 uFeet[2]; uniform float uTime; varying vec2 vG;`)
       .replace('#include <begin_vertex>', `
       vec2 c = aB.xy + floor((uEye.xz - aB.xy)/${S.toFixed(1)} + .5)*${S.toFixed(1)};
-      vec4 f = texture2D(uField, c/${SIZE.toFixed(1)}+.5);
+      vec4 f = texture2D(uField, c/${size.toFixed(1)}+.5);
       float far = 1. - smoothstep(${(S * 0.3).toFixed(1)}, ${(S * 0.5).toFixed(1)}, distance(c, uEye.xz));
       float h = f.b * (.2 + .3*aB.w*aB.w) * far;
-      if (max(abs(c.x),abs(c.y)) > ${(HALF - 0.4).toFixed(1)} || f.b < .08) h = 0.;
+      if (max(abs(c.x),abs(c.y)) > ${(half - 0.4).toFixed(1)} || f.b < .08) h = 0.;
       float ang = aB.z*6.2832, t = position.y;
       vec2 side = vec2(cos(ang), sin(ang)), lean = vec2(-side.y, side.x);
       float gust = sin(uTime*1.3 + c.x*.25 + c.y*.18)*.5+.5;
@@ -99,14 +101,15 @@ function grass(field, count, S, wide) {
       diffuseColor.rgb = mix(lo, hi, vG.x);`)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);');
   };
+  m.customProgramCacheKey = () => `grass${size} ${S} ${wide}`;
   const mesh = new THREE.Mesh(g, m);
   mesh.frustumCulled = false; mesh.receiveShadow = true;
   return { mesh, eye: eye.value, feet: feet.value };
 }
 
 /** All copies of one model, drawn with BatchedMesh; far copies switch to a lighter version. */
-class Props {
-  constructor(name, model, list, scene) {
+export class Props {
+  constructor(name, model, list, scene, height = heightAt) {
     this.list = list; this.parts = [];
     this.leafy = /tree|shrub/.test(name);
     const ground = /fern|weed|dandelion|periwinkle/.test(name);
@@ -122,7 +125,7 @@ class Props {
       const ids = model.lods.map((_, i) => (geos[i] ? b.addGeometry(geos[i]) : -1));
       const inst = list.map((it) => {
         const id = b.addInstance(ids.find((q) => q >= 0));
-        o.position.set(it.x, heightAt(it.x, it.z) - (name === 'boulder' ? 0.32 * it.scale : /tree|rock/.test(name) ? 0.08 : 0.01), it.z);
+        o.position.set(it.x, height(it.x, it.z) - (name === 'boulder' ? 0.32 * it.scale : /tree|rock/.test(name) ? 0.08 : 0.01), it.z);
         o.rotation.set(0, it.rot, 0); o.scale.setScalar(it.scale); o.updateMatrix();
         b.setMatrixAt(id, o.matrix); return id;
       });
@@ -189,7 +192,7 @@ function walls(layout, assets) {
 }
 
 export function buildWorld(scene, layout, assets, quality) {
-  const field = fieldTexture(layout);
+  const field = parkField(layout);
   scene.add(ground(assets, field), walls(layout, assets));
   const lawn = grass(field, { high: 600000, low: 180000, phone: 42000 }[quality], quality === 'phone' ? 34 : 60, quality === 'phone' ? 1.5 : 1);
   scene.add(lawn.mesh);

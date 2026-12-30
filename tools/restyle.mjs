@@ -98,22 +98,30 @@ export async function restyleHead2({ color, normal, spec }) {
 
 export async function restyleBody2({ color, normal, spec }) {
   const coat = await mask('<path d="M326 0H698V944H326Z"/>' + two('<path d="M0 492L30 475L95 444L190 444L265 478L320 530V640H0Z"/>')), arm = await mask(two('<path d="M0 634H312V846Q150 868 0 846Z"/>'), 1.5);
-  const shoes = await mask(two('<path d="M320 700L336 790L334 886L352 880L440 1000V1024H200V900L240 880V760L286 712Z"/>'));
-  const tee = await mask('<path d="M456 430H570L564 500Q548 580 514 664Q480 580 462 500Z"/>', 1.2), rib = await mask('<path fill="none" stroke="#fff" stroke-width="7" d="M470 506Q512 552 556 506"/>', 1), edge = await mask('<path fill="none" stroke="#fff" stroke-width="5" d="M462 500Q480 580 514 664Q548 580 564 500M514 664V872"/>', 1);
-  // Shading without the stripes: the brightest value nearby, then a blur
-  const small = await sharp(color, { raw: { width: N, height: N, channels: 3 } }).resize(512).toColourspace('b-w').raw().toBuffer(), wide = Buffer.alloc(512 * 512);
+  const shoes = await mask(two('<path d="M320 700L336 790L334 886L352 880L440 1000V1024H213V900L240 880V760L286 712Z"/>'));
+  const tee = await mask('<path d="M456 430H570L564 500Q548 580 514 664Q480 580 462 500Z"/>', 1.2), rib = await mask('<path fill="none" stroke="#fff" stroke-width="7" d="M470 506Q512 552 556 506"/>', 1);
+  // Boxing clothes: a crimson satin robe with gold lapels and his name on the back, gold shorts, tall laced boots
+  const gold = await mask('<path fill="none" stroke="#fff" stroke-width="20" d="M458 492Q478 584 514 670Q550 584 570 492M514 664V880"/>' + two('<path d="M0 622H312V640H0Z"/><path d="M0 826H312V850H0Z"/>'), 0.7), line = await mask('<path fill="none" stroke="#fff" stroke-width="2" d="M447 494Q468 588 505 672M581 494Q560 588 523 672M503 664V880M525 664V880"/>', 0.6);
+  const name = await mask('<g transform="rotate(180 512 215)"><text x="512" y="234" text-anchor="middle" font-family="Georgia" font-weight="bold" font-size="58" letter-spacing="2">OUOU</text><path d="M424 256H600V261H424ZM424 172H600V177H424Z"/></g>', 0.7);
+  const shorts = await mask(two('<path d="M0 0H312V256H0Z"/>')), band = await mask(two('<path d="M0 222H312V257H0Z"/>'), 0.7), shaft = await mask(two('<path d="M0 366H316V478L265 478L190 444H95L30 475L0 492Z"/>')), rimB = await mask(two('<path d="M0 366H316V380H0Z"/>'), 0.7), sole = await mask(two('<path d="M320 700L336 790L334 886L300 880L240 880V760L286 712Z"/>'));
+  const small = await sharp(color, { raw: { width: N, height: N, channels: 3 } }).resize(512).toColourspace('b-w').raw().toBuffer(), wide = Buffer.alloc(512 * 512), src = Buffer.from(color);
   for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) { let m = 0; for (let k = -5; k <= 5; k++) m = Math.max(m, small[Math.min(511, Math.max(0, y + k)) * 512 + x]); wide[y * 512 + x] = m; }
   const shade = await sharp(wide, { raw: { width: 512, height: 512, channels: 1 } }).blur(5).resize(N).toColourspace('b-w').raw().toBuffer();
+  const GOLD = (v) => [214 * v, 158 * v, 52 * v], SATIN = [150, 150, 150];
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const i = y * N + x, on = coat[i] > 128 && !(shoes[i] > 128 && (x < 672 || x > 1376) && y > 1400), k = on ? 1 : arm[i] / 255; if (!k) continue;
-    const s = arm[i] > 128 ? 0.62 + 0.5 * noise(x * 0.012, y * 0.03) : Math.max(0.45, shade[i] / 205), v = Math.pow(s, 1.5) * (1 + (noise(x * 0.8, y * 0.8) - 0.5) * 0.16);
-    mix(color, i, [21 * v + 3, 27 * v + 4, 46 * v + 6], k); mix(spec, i, [22, 22, 22], k);
-    if (arm[i]) mix(normal, i, [128 + (noise(x * 0.012 + 0.6, y * 0.03) - noise(x * 0.012, y * 0.03)) * 120, 128 + (noise(x * 0.012, y * 0.03 + 0.6) - noise(x * 0.012, y * 0.03)) * 120, 236], arm[i] / 255);
-    if (tee[i]) { const c = 0.9 + 0.12 * noise(x * 0.02, y * 0.02) + (noise(x * 0.7, y * 0.7) - 0.5) * 0.06; mix(color, i, [232 * c, 221 * c, 196 * c], tee[i] / 255); mix(normal, i, [128, 128, 255], tee[i] / 255); }
-    if (rib[i]) mix(color, i, [206, 194, 168], rib[i] / 255 * 0.7);
-    if (edge[i]) mix(color, i, [9, 12, 22], edge[i] / 255 * 0.85);
+    const i = y * N + x, foot = shoes[i] > 128 && (x < 672 || x > 1376 || y > 1888) && y > 1400, on = coat[i] > 128 && !foot, k = on ? 1 : foot ? 0 : arm[i] / 255, thread = 1 + (noise(x * 0.9, y * 0.25) - 0.5) * 0.1;
+    if (k) {
+      const fold = noise(x * 0.012, y * 0.03), v = Math.pow(arm[i] > 128 ? 0.8 + 0.22 * fold : Math.max(0.45, shade[i] / 205), 1.4) * thread;
+      mix(color, i, [158 * v, 17 * v, 30 * v], k); mix(spec, i, SATIN, k);
+      if (arm[i]) mix(normal, i, [128 + (noise(x * 0.012 + 0.6, y * 0.03) - fold) * 70, 128 + (noise(x * 0.012, y * 0.03 + 0.6) - fold) * 70, 244], arm[i] / 255);
+      if (gold[i]) mix(color, i, GOLD(v * 1.05), gold[i] / 255); if (line[i]) mix(color, i, [70, 8, 14], line[i] / 255 * 0.7); if (name[i]) mix(color, i, GOLD(1.08 * thread), name[i] / 255);
+      if (tee[i]) { const c = 0.9 + 0.12 * noise(x * 0.02, y * 0.02) + (noise(x * 0.7, y * 0.7) - 0.5) * 0.06; mix(color, i, [232 * c, 221 * c, 196 * c], tee[i] / 255); mix(normal, i, [128, 128, 255], tee[i] / 255); mix(spec, i, [20, 20, 20], tee[i] / 255); }
+      if (rib[i]) mix(color, i, [206, 194, 168], rib[i] / 255 * 0.7);
+    } else if (foot) { // boots: crimson leather over a white sole
+      const l = lum(src, i), v = sole[i] > 128 ? 1 : 0.72 + l / 420; mix(color, i, sole[i] > 128 ? [214, 210, 200] : [142 * v, 16 * v, 26 * v], 1); if (sole[i] <= 128) mix(color, i, [224, 220, 210], Math.max(0, Math.min(1, (l - 150) / 60)) * 0.35); mix(spec, i, [95, 95, 95], 1);
+    } else if (shaft[i]) { const v = (0.86 + 0.2 * noise(x * 0.02, y * 0.02)) * (1 + (noise(x * 0.5, y * 0.5) - 0.5) * 0.08); mix(color, i, [148 * v, 17 * v, 28 * v], shaft[i] / 255); mix(spec, i, [95, 95, 95], shaft[i] / 255); mix(normal, i, [128, 128, 255], shaft[i] / 255 * 0.8); if (rimB[i]) mix(color, i, GOLD(v), rimB[i] / 255); }
+    else if (shorts[i]) { const v = Math.max(0.4, Math.min(1.15, lum(src, i) / 150)) * thread; mix(color, i, GOLD(v), shorts[i] / 255); if (band[i]) mix(color, i, [24 * v, 20 * v, 22 * v], band[i] / 255); mix(spec, i, SATIN, shorts[i] / 255); }
   }
-  for (const by of [1376, 1470, 1564, 1658]) for (let y = by - 13; y < by + 13; y++) for (let x = 1036; x < 1062; x++) { const i = y * N + x, r = Math.hypot(x - 1049, y - by); if (r < 12) { mix(color, i, r > 9 ? [92, 96, 112] : r < 4 && (Math.abs(x - 1049) > 1 && Math.abs(y - by) > 1) ? [12, 14, 24] : [58, 62, 78], Math.min(1, 12 - r)); mix(spec, i, [120, 120, 120], 1); mix(normal, i, [128 + (x - 1049) * 6, 128 - (y - by) * 6, 225], 1); } }
 }
 
 // ---------- Pat: short dark hair under a cap, light stubble, blue-grey eyes, a big smile,
@@ -154,3 +162,21 @@ export const capTexture = () => sharp(Buffer.from(`<svg xmlns="http://www.w3.org
   <rect width="2048" height="512" fill="#7a7063"/><rect width="2048" height="512" filter="url(#n)"/>
   <g stroke="#4c453c" stroke-width="3" opacity="0.8">${[0, 1, 2, 3, 4, 5].map((i) => `<path d="M${171 + i * 341.3} 0V512"/><path stroke-dasharray="7 5" stroke-width="1.6" d="M${180 + i * 341.3} 0V512M${162 + i * 341.3} 0V512"/>`).join('')}<path d="M0 484H2048" stroke-dasharray="7 5" stroke-width="1.6"/></g>
   <g transform="translate(1024 318) scale(3.1)" fill="none" stroke-linejoin="miter"><g id="letter"><path stroke="#5a2a0c" stroke-width="13" d="M17 -13V-20L10 -27H-10L-17 -20V-9L-10 -2H10L17 5V17L10 24H-10L-17 17V10"/><path stroke="#e8701c" stroke-width="9" d="M17 -13V-20L10 -27H-10L-17 -20V-9L-10 -2H10L17 5V17L10 24H-10L-17 17V10"/></g></g></svg>`)).png().toBuffer();
+
+/** What OuOu wears under his clothes, in the same layout as his body texture: cream T-shirt, long boxer shorts with hearts, socks. */
+export async function underBody2(color) {
+  const shirt = await mask('<path d="M326 0H698V944H326Z"/>' + two('<path d="M0 492L30 475L95 430L190 430L265 478L320 530V629Q150 640 0 629Z"/>')), shorts = await mask(two('<path d="M0 0H312V256H0Z"/>'));
+  const shoes = await mask(two('<path d="M320 700L336 790L334 886L352 880L440 1000V1024H213V900L240 880V760L286 712Z"/>')), sock = await mask(two('<path d="M0 410H316V478L265 478L190 444H95L30 475L0 492Z"/>'));
+  let h = ''; for (let j = 0; j < 7; j++) for (let i = 0; i < 9; i++) h += `<path transform="translate(${8 + i * 36 + (j % 2) * 18} ${22 + j * 37}) rotate(${(i * 7 + j * 5) % 5 * 7 - 14}) scale(0.95)" d="M0 9C-13 0 -9 -10 -3 -8Q0 -7 0 -3Q0 -7 3 -8C9 -10 13 0 0 9Z"/>`;
+  const hearts = await mask(two(h), 0.8), small = await sharp(color, { raw: { width: N, height: N, channels: 3 } }).resize(512).toColourspace('b-w').raw().toBuffer(), wide = Buffer.alloc(512 * 512);
+  for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) { let m = 0; for (let k = -5; k <= 5; k++) m = Math.max(m, small[Math.min(511, Math.max(0, y + k)) * 512 + x]); wide[y * 512 + x] = m; }
+  const shade = await sharp(wide, { raw: { width: 512, height: 512, channels: 1 } }).blur(5).resize(N).toColourspace('b-w').raw().toBuffer(), src = Buffer.from(color);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = y * N + x, w = 1 + (noise(x * 0.8, y * 0.8) - 0.5) * 0.08;
+    if (shoes[i] > 128 && y > 1400 && (x < 672 || x > 1376 || y > 1888)) { const v = (0.9 + 0.1 * Math.sin(x * 0.5)) * w; mix(color, i, [206 * v, 200 * v, 176 * v], 1); }
+    else if (sock[i] > 128) { const v = (0.9 + 0.1 * Math.sin(x * 0.5)) * w; mix(color, i, y < 860 ? [180 * v, 40 * v, 40 * v] : [206 * v, 200 * v, 176 * v], 1); }
+    else if (shirt[i]) { const v = Math.max(0.72, Math.min(1.04, shade[i] / 205)) * w; mix(color, i, [232 * v, 221 * v, 196 * v], shirt[i] / 255); }
+    else if (shorts[i]) { const v = Math.max(0.45, Math.min(1.1, lum(src, i) / 158)) * w; mix(color, i, [226 * v, 230 * v, 234 * v], shorts[i] / 255); if (hearts[i]) mix(color, i, [196 * v, 34 * v, 48 * v], hearts[i] / 255); }
+  }
+  return color;
+}

@@ -55,8 +55,3 @@ export function shout(rate, rnd = Math.random) {
     { at: 0.02 + two, len: a, pitch: [p * 0.88, p * 1.05, p * 1.08], loud: 0.85, joined: 'before' }, { at: 0.02 + two + a, len: c, pitch: [p * 1.12, p * 1.4, p * 0.94], loud: 1, joined: 'after' },
   ], { breath: 0.06, rough: 0.07, echo: 0.8, rnd });
 }
-/** OuOu teasing from a hiding place: a light, high "ouh ouh!" */
-export function tease(rate, rnd = Math.random) {
-  const p = 330 * vary(rnd, 0.05);
-  return sing(rate, [{ at: 0.02, len: 0.26, pitch: [p * 0.92, p * 1.02, p * 0.98], loud: 0.8 }, { at: 0.42, len: 0.55, pitch: [p * 1.12, p * 1.28, p * 1.0], loud: 1 }], { size: 0.94, breath: 0.11, rough: 0.03, echo: 0.6, rnd });
-}

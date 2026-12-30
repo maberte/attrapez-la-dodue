@@ -8,6 +8,9 @@ import { loadAssets } from './assets.js';
 import { buildWorld, wind } from './world.js';
 import { Character } from './characters.js';
 import { Dog } from './dog.js';
+import { Boxer, garment, Stink } from './clothes.js';
+import { Race, SHOVES } from './race.js';
+import { RaceView } from './racing.js';
 import { sound } from './audio.js';
 import { T } from './text.js';
 
@@ -89,22 +92,27 @@ function setSky(hdr) {
 }
 
 // ---------- Input ----------
-const keys = new Set(), once = { lunge: false, bait: false };
+/** True while the player is in control, in the park or in the race. */
+const live = () => !paused && (racing ? race.active : game?.phase === 'play');
+let held = false; // the big touch button is down
+const keys = new Set(), once = { lunge: false, bait: false, seek: false };
 let yaw = 0, pitch = 0.16, ready = false;
 const MOVES = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] }; // physical keys: also ZQSD on AZERTY
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (game?.phase === 'play' && !paused) {
+  if (live()) {
     if (e.code in MOVES || e.code === 'Space') e.preventDefault();
     if (!e.repeat && e.code === 'Space') once.lunge = true;
-    if (!e.repeat && e.code === 'KeyF') { if (game.pocket) once.bait = true; else toast(t().none); }
+    if (!racing && !e.repeat && e.code === 'KeyF') { if (game.pocket) once.bait = true; else toast(t().none); }
+    if (!racing && !e.repeat && e.code === 'KeyE') shout();
+    if (!racing && !e.repeat && e.code === 'KeyR') once.seek = true;
     if (e.code === 'Escape' || e.code === 'KeyP') pause();
   }
   keys.add(e.code);
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
-addEventListener('blur', () => { keys.clear(); if (game?.phase === 'play' && !paused) pause(); });
-$('view').addEventListener('mousedown', () => { if (game?.phase !== 'play' || paused) return; if (document.pointerLockElement) once.lunge = true; else lock(); });
+addEventListener('blur', () => { keys.clear(); if (live()) pause(); });
+$('view').addEventListener('mousedown', () => { if (!live()) return; if (document.pointerLockElement) once.lunge = true; else lock(); });
 addEventListener('mousemove', (e) => {
   if (!document.pointerLockElement) return;
   yaw -= Math.max(-150, Math.min(150, e.movementX)) * 0.0024;
@@ -113,7 +121,7 @@ addEventListener('mousemove', (e) => {
 let hadLock = false;
 document.addEventListener('pointerlockchange', () => {
   const on = !!document.pointerLockElement;
-  if (hadLock && !on && game?.phase === 'play' && !paused) pause();
+  if (hadLock && !on && live()) pause();
   hadLock = on;
 });
 const lock = () => { if (touch) return; try { $('view').requestPointerLock()?.catch?.(() => {}); } catch { /* not available */ } };
@@ -124,7 +132,7 @@ if (touch) {
   document.body.classList.add('touch'); $('touch').hidden = false;
   const v = $('view'), R0 = 56;
   v.addEventListener('pointerdown', (e) => {
-    if (game?.phase !== 'play' || paused) return;
+    if (!live()) return;
     if (e.clientX < innerWidth * 0.45 && stick.id === null) { Object.assign(stick, { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 }); $('stick').style.cssText = `left:${e.clientX}px;top:${e.clientY}px;bottom:auto`; $('stick').firstElementChild.style.transform = ''; }
     else if (glance.id === null) Object.assign(glance, { id: e.pointerId, x: e.clientX, y: e.clientY });
     try { v.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
@@ -139,9 +147,12 @@ if (touch) {
   });
   const up = (e) => { if (e.pointerId === stick.id) { Object.assign(stick, { id: null, x: 0, y: 0 }); $('stick').style.cssText = ''; $('stick').firstElementChild.style.transform = ''; } if (e.pointerId === glance.id) glance.id = null; };
   v.addEventListener('pointerup', up); v.addEventListener('pointercancel', up);
-  const playing = () => game?.phase === 'play' && !paused;
-  $('tDive').addEventListener('pointerdown', () => { if (playing()) once.lunge = true; });
+  const playing = live;
+  $('tDive').addEventListener('pointerdown', (e) => { if (playing()) { once.lunge = true; held = true; try { e.target.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ } } });
+  for (const k of ['pointerup', 'pointercancel']) $('tDive').addEventListener(k, () => { held = false; });
   $('tBait').addEventListener('pointerdown', () => { if (!playing()) return; if (game.pocket) once.bait = true; else toast(t().none); });
+  $('tShout').addEventListener('pointerdown', () => { if (playing()) shout(); });
+  $('tSeek').addEventListener('pointerdown', () => { if (playing()) once.seek = true; });
   $('tPause').onclick = () => { if (playing()) pause(); };
   document.addEventListener('visibilitychange', () => { if (document.hidden && playing()) pause(); });
   addEventListener('contextmenu', (e) => e.preventDefault());
@@ -154,32 +165,67 @@ function toast(s, sec = 1.8) { $('toast').textContent = s; $('toast').classList.
 function paint(progress = 1) {
   const L = t(), go = $('go');
   document.documentElement.lang = lang;
-  $('keys').innerHTML = (touch ? L.touchKeys : L.keys).map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('');
-  $('tDive').textContent = L.dive; $('shout').textContent = L.shout; $('lang').textContent = L.lang; $('quality').textContent = L.quality[quality === LEVELS[1] ? 'high' : 'low']; $('sound').textContent = L.sound[sound.on ? 1 : 0];
+  const help = touch ? L.touchKeys : L.keys; // the last line is about the car: a pause shows only what this mission needs
+  $('keys').innerHTML = (screen !== 'pause' ? help : racing ? help.slice(-1) : help.slice(0, -1)).map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('');
+  $('tDive').textContent = L.dive; $('tShout').setAttribute('aria-label', L.shout); $('tSeek').setAttribute('aria-label', L.seek); $('shout').textContent = L.shout; $('lang').textContent = L.lang; $('quality').textContent = L.quality[quality === LEVELS[1] ? 'high' : 'low']; $('sound').textContent = L.sound[sound.on ? 1 : 0];
   const h = $('card').querySelector('h1'); $('keys').hidden = !(screen === 'title' || screen === 'pause'); $('keys').style.display = $('keys').hidden ? 'none' : '';
-  if (screen === 'title') { h.textContent = 'Attrapez la dodue'; $('lead').textContent = L.lead; go.textContent = ready ? L.go : `${L.load} ${Math.round(progress * 100)} %`; }
-  if (screen === 'pause') { h.textContent = L.pause; $('lead').textContent = ''; go.textContent = L.resume; }
-  if (screen === 'won') {
-    const best = Number(store.get('best', 0)); h.textContent = L.won[0]; go.textContent = L.again;
-    $('lead').textContent = L.won[1](mmss(game.elapsed)) + (best ? L.best(mmss(best)) : '');
+  if (screen === 'title') {
+    h.textContent = 'Attrapez la dodue'; $('lead').textContent = L.lead;
+    L.missions.forEach(([name, what], i) => { const b = $('m' + (i + 1)), s = Number(store.get(BEST[i], 0)); b.disabled = !ready; b.firstElementChild.textContent = name; b.lastElementChild.textContent = ready ? what + (s ? L.best(mmss(s)) : '') : `${L.load} ${Math.round(progress * 100)} %`; });
   }
+  if (screen === 'pause') { h.textContent = L.pause; $('lead').textContent = ''; go.textContent = L.resume; }
+  if (screen === 'park') { h.textContent = L.park[0]; go.textContent = L.toRace; $('lead').textContent = L.park[1](mmss(game.elapsed)) + L.best(mmss(Number(store.get(BEST[0], 0)))); }
+  if (screen === 'won') { h.textContent = L.won[0]; go.textContent = L.retry; $('lead').textContent = L.won[1](mmss(race.elapsed)) + L.best(mmss(Number(store.get(BEST[1], 0)))); }
+  if (screen === 'escaped') { h.textContent = L.escaped[0]; $('lead').textContent = L.escaped[1]; go.textContent = L.retry; }
   if (screen === 'lost') { h.textContent = L.lost[0]; $('lead').textContent = L.lost[1]; go.textContent = L.again; }
-  go.disabled = !ready;
+  go.disabled = !ready; go.hidden = $('menu').hidden = screen === 'title'; $('missions').hidden = screen !== 'title'; $('menu').textContent = L.menu;
 }
-const show = (s) => { screen = s; $('panel').hidden = false; paint(); $('go').focus(); };
+const show = (s) => { screen = s; $('panel').hidden = false; paint(); $(s === 'title' ? 'm1' : 'go').focus(); };
+const BEST = ['bestPark', 'bestRoad'];
+function record(i, s) { const b = Number(store.get(BEST[i], 0)); if (!b || s < b) store.set(BEST[i], s); }
 function pause() { paused = true; document.exitPointerLock?.(); show('pause'); }
 $('go').onclick = () => {
-  sound.init(); $('panel').hidden = true; $('hud').hidden = false; $('go').blur(); lock();
+  play();
   if (screen === 'pause') { paused = false; return; }
-  if (game.phase !== 'ready') game.reset();
-  paused = false; yellIn = 0.22; yaw = 0; pitch = 0.16; keys.clear(); game.start();
+  if (screen === 'lost') startPark(); else startRace();
 };
+function play() { sound.init(); $('panel').hidden = true; $('hud').hidden = false; document.activeElement?.blur(); lock(); }
+$('m1').onclick = () => { play(); startPark(); };
+$('m2').onclick = () => { play(); startRace(); };
+$('menu').onclick = () => { setRacing(false); after = 0; paused = false; keys.clear(); game.reset(); game.events.length = race.events.length = 0; $('hud').hidden = true; show('title'); };
+/** Mission 1: OuOu hides in the park. */
+function startPark() {
+  setRacing(false); after = sayT = ear = 0; $('fade').classList.remove('go');
+  if (game.phase !== 'ready') game.reset();
+  paused = false; yelling = 0; yaw = 0; pitch = 0.16; keys.clear(); game.start();
+}
 $('lang').onclick = () => { lang = lang === 'fr' ? 'en' : 'fr'; store.set('lang', lang); paint(); };
 $('sound').onclick = () => { sound.set(!sound.on); store.set('sound', sound.on ? '1' : '0'); paint(); };
 $('quality').onclick = () => { store.set('quality', quality === LEVELS[1] ? LEVELS[0] : LEVELS[1]); location.reload(); };
 
 // ---------- Game ----------
-let game, world, olivier, ouou, pat, suzie, assets;
+let race, raceView, racing = false, park;
+let game, world, olivier, ouou, pat, suzie, assets, outfit, stink;
+const wear = new Map(), spot = new THREE.Vector3();
+/** Draws the clothes OuOu has thrown, and takes them off him. */
+function syncClothes(dt) {
+  const o = game.olivier; outfit.set(game.thrown);
+  for (const f of game.flung) {
+    let m = wear.get(f.id); const on = f.state === 'on'; if (m && m.on !== on) { scene.remove(m); m = null; }
+    if (!m) { m = garment(f.item, on); m.on = on; m.rotation.order = 'YXZ'; wear.set(f.id, m); scene.add(m); }
+    if (f.state === 'air') {
+      const k = f.t / f.T, y0 = heightAt(f.fx, f.fz) + 1.7, y1 = heightAt(f.x, f.z) + 1.55;
+      m.position.set(f.fx + (f.x - f.fx) * k, y0 + (y1 - y0) * k + Math.sin(k * Math.PI) * 0.9, f.fz + (f.z - f.fz) * k); m.rotation.set(f.t * 9, f.t * 5, f.t * 3);
+    } else if (f.state === 'on') {
+      // Hangs on his head until he shakes it off
+      const h = olivier.root.getObjectByName('Bip01_Head'); if (h) h.getWorldPosition(spot); else spot.set(o.x, heightAt(o.x, o.z) + 1.6, o.z);
+      const wide = f.item === 'robe' || f.item === 'shorts'; m.position.set(spot.x, spot.y + (wide ? 0.1 : 0.2), spot.z); m.rotation.set(f.item === 'glove' ? 0.5 : 0, o.rot + (wide ? 0 : 0.5), Math.sin(o.stink * 14) * (wide ? 0.06 : 0.12));
+    } else { m.position.set(f.x, heightAt(f.x, f.z) + (f.item === 'boot' ? 0.03 : f.item === 'glove' ? 0.09 : 0.07), f.z); m.rotation.set(f.item === 'boot' ? 0 : -Math.PI / 2, f.id * 1.9, 0); }
+  }
+  for (const [id, m] of wear) if (!game.flung.some((f) => f.id === id)) { scene.remove(m); wear.delete(id); }
+  const fly = game.flung.find((f) => f.state === 'air');
+  stink.update(dt, o.stink > 0 ? spot : fly ? wear.get(fly.id).position : null);
+}
 const pastry = new Map();
 function croissantMesh() {
   const g = new THREE.Group();
@@ -200,9 +246,9 @@ function syncPastry(now) {
   for (const [id, m] of pastry) if (!live.has(id)) { scene.remove(m); pastry.delete(id); }
 }
 
-let after = 0, ear = 0, yellIn = 1, yelling = 0; // Olivier's shouts: yellIn counts from 1 down to 0
-/** Seconds between two shouts: about 4 when OuOu is within 5 m, rising to 14 at 45 m and beyond. */
-export const yellGap = (d) => 4 + 10 * Math.max(0, Math.min(1, (d - 5) / 40));
+let after = 0, ear = 0, yelling = 0;
+/** Olivier shouts "OuOu… OuOu!" when the player asks; one shout has to end before the next. */
+function shout() { if (yelling > 0) return; yelling = 2.7; sound.yell(game.olivier); }
 let sayT = 0; // Pat's speech bubble
 const woof = (n) => { sound.bark(game.suzie, n); suzie.bark(); };
 const mouth = new THREE.Vector3();
@@ -210,22 +256,28 @@ function handle(e) {
   const L = t(), u = game.ouou;
   switch (e.type) {
     case 'start': toast(L.start, 3); break;
-    case 'call': sound.call(u); ear = 1.8; break;
+    case 'call': sound.rustle(u); ear = 1.8; break;
     case 'found': sound.yelp(u); setTimeout(() => sound.giggle(game.ouou), 500); setTimeout(() => woof(2), 900); toast(L.found); break;
     case 'patFound': sound.yelp(game.pat); setTimeout(() => woof(1), 600); toast(L.patFound, 2.2); break;
     case 'patCaught': sound.ouch(game.pat); toast(L.patCaught(e.gift), 2.4); sayT = 5.5; yelling = 0; break;
     case 'patGone': toast(L.patGone); break;
+    case 'seek': woof(2); toast(L.seek, 2.2); break;
+    case 'heel': toast(L.heel, 1.6); break;
+    case 'here': case 'point': woof(1); break;
+    case 'toss': ouou.toss(); sound.noise(u, 1100, 0.3, 0.3); if (e.last) toast(L.bare, 2.6); break;
+    case 'stink': toast(L.stink[e.item], 2); sound.squelch(); sound.cough(); setTimeout(() => sound.giggle(game.ouou), 350); break;
+    case 'dodge': toast(L.dodge, 1); break;
     case 'miss': toast(L.miss, 1); sound.noise(null, 300, 0.25, 0.4, 0, 'lowpass'); sound.giggle(u); break;
     case 'lunge': sound.noise(null, 900, 0.3, 0.2); break;
     case 'winded': toast(L.winded); break;
     case 'hid': toast(L.hid, 2.4); break;
-    case 'lured': toast(L.lured); sound.call(u); break;
+    case 'lured': toast(L.lured); sound.giggle(u); break;
     case 'puff': toast(L.puff); sound.puff(u); break;
     case 'pickup': sound.pickup(); break;
     case 'throw': sound.noise(null, 1300, 0.2, 0.15); break;
     case 'caught': toast(L.caught(e.round), 2.6); sound.fanfare(false); sound.giggle(u); after = 3; break;
     case 'round': toast(L.round, 2.6); break;
-    case 'won': { const b = Number(store.get('best', 0)); if (!b || game.elapsed < b) store.set('best', game.elapsed); toast(L.caught(ROUNDS), 2.6); sound.fanfare(true); after = 4.5; break; }
+    case 'won': record(0, game.elapsed); toast(L.caught(ROUNDS), 2.6); sound.fanfare(true); sound.giggle(u); after = 4; break;
     case 'lost': sound.lose(); document.exitPointerLock?.(); show('lost'); break;
   }
 }
@@ -263,25 +315,23 @@ function animate(dt, now) {
 }
 
 const eye = new THREE.Vector3(), look = new THREE.Vector3(), cam = { d: 3.6 };
-function aim(dt, now) {
-  const o = game.olivier;
+function aim(dt, now, o = game.olivier, level = heightAt, party = game.phase === 'caught' || game.phase === 'won') {
   if (screen === 'title' && !$('panel').hidden) {
     const a = now * 0.05 + 2.4; camera.position.set(o.x + Math.sin(a) * 4.6, heightAt(o.x, o.z) + 1.9, o.z + Math.cos(a) * 4.6);
     look.set(o.x, heightAt(o.x, o.z) + 1.25, o.z); camera.lookAt(look); return;
   }
-  const party = game.phase === 'caught' || game.phase === 'won';
   if (party) yaw += dt * 0.5;
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = -fz, rz = fx;
-  const hx = o.x + rx * (party ? 0 : 0.5), hz = o.z + rz * (party ? 0 : 0.5), hy = heightAt(o.x, o.z) + 1.6;
+  const hx = o.x + rx * (party ? 0 : 0.5), hz = o.z + rz * (party ? 0 : 0.5), hy = level(o.x, o.z) + 1.6;
   let d = party ? 4 : 3.6;
   // Bring the camera in when a wall is behind Olivier
-  for (let k = 0.6; k <= d; k += 0.2) { const px = hx - fx * k * Math.cos(pitch), pz = hz - fz * k * Math.cos(pitch); if (!game.nav.sees(o.x, o.z, px, pz, 1.6)) { d = Math.max(0.7, k - 0.35); break; } }
+  if (!racing) for (let k = 0.6; k <= d; k += 0.2) { const px = hx - fx * k * Math.cos(pitch), pz = hz - fz * k * Math.cos(pitch); if (!game.nav.sees(o.x, o.z, px, pz, 1.6)) { d = Math.max(0.7, k - 0.35); break; } }
   cam.d += (d - cam.d) * (1 - Math.exp(-(d < cam.d ? 18 : 4) * dt));
   eye.set(hx - fx * cam.d * Math.cos(pitch), hy + Math.sin(pitch) * cam.d, hz - fz * cam.d * Math.cos(pitch));
-  eye.y = Math.max(eye.y, heightAt(eye.x, eye.z) + 0.35);
+  eye.y = Math.max(eye.y, level(eye.x, eye.z) + 0.35);
   camera.position.lerp(eye, camera.position.distanceTo(eye) > 6 ? 1 : 1 - Math.exp(-22 * dt));
   camera.lookAt(look.set(camera.position.x + fx * Math.cos(pitch), camera.position.y - Math.sin(pitch), camera.position.z + fz * Math.cos(pitch)));
-  const f = baseFov + (game.olivier.speed > 5 ? 6 : 0); if (Math.abs(camera.fov - f) > 0.05) { camera.fov += (f - camera.fov) * (1 - Math.exp(-5 * dt)); camera.updateProjectionMatrix(); }
+  const f = baseFov + (o.speed > 5 ? 6 : 0); if (Math.abs(camera.fov - f) > 0.05) { camera.fov += (f - camera.fov) * (1 - Math.exp(-5 * dt)); camera.updateProjectionMatrix(); }
 }
 
 function hud(dt) {
@@ -290,6 +340,8 @@ function hud(dt) {
   $('catches').textContent = '●'.repeat(game.round) + '○'.repeat(ROUNDS - game.round); $('pocket').textContent = `🥐 × ${game.pocket}`;
   $('breath').firstElementChild.style.transform = `scaleX(${o.stamina})`; $('breath').classList.toggle('winded', o.winded); $('breath').style.opacity = o.stamina > 0.98 ? 0 : 1;
   if (performance.now() > toastEnd) $('toast').classList.remove('on');
+  $('stink').style.opacity = Math.min(1, o.stink) * 0.9;
+  $('tSeek').classList.toggle('on', game.suzie.search);
   yelling -= dt; $('shout').classList.toggle('on', yelling > 0 && game.phase === 'play');
   if (yelling > 0) { mouth.set(o.x, heightAt(o.x, o.z) + 2.05, o.z).project(camera); $('shout').style.transform = `translate(-50%,-100%) translate(${(mouth.x * 0.5 + 0.5) * innerWidth}px,${(0.5 - mouth.y * 0.5) * innerHeight}px)`; }
   sayT -= dt; const p = game.pat, talk = sayT > 0 && (p.state === 'hurt' || p.state === 'leave') && game.phase !== 'ready';
@@ -305,39 +357,110 @@ function frame(ms) {
   requestAnimationFrame(frame);
   step(Math.min(0.1, (ms - last) / 1000), ms / 1000); last = ms;
 }
+/** Changes between the park and the road. */
+function setRacing(on) {
+  if (racing && !on) { for (const k of ['me', 'them']) sound.engine(k, null); }
+  racing = on; park.visible = !on; raceView.show(on); document.body.classList.toggle('race', on); $('tDive').textContent = on ? t().turbo : t().dive;
+  for (const m of [...pastry.values(), ...wear.values()]) m.visible = !on;
+}
+/** Prepares the race graphics behind the menu, so the change of scene does not freeze. */
+function warmRace() { const v = raceView.group.visible; raceView.group.visible = true; renderer.compileAsync(raceView.group, camera, scene).catch(() => {}); raceView.group.visible = v; }
+/** Mission 2: the car chase. */
+function startRace() {
+  after = 0; yelling = sayT = ear = 0; for (const s of stink.list) s.visible = false; $('stink').style.opacity = 0; $('shout').classList.remove('on'); $('say').classList.remove('on'); $('ear').classList.remove('on');
+  if (game.phase === 'ready') game.start(); game.events.length = 0; game.phase = 'won'; paused = false; held = false; keys.clear(); once.lunge = false; outfit.set(game.thrown);
+  $('fade').classList.remove('go'); void $('fade').offsetWidth; $('fade').classList.add('go');
+  race.reset(); setRacing(true); race.start();
+}
+function handleRace(e) {
+  const L = t(), at = raceView.theirs.root.position, us = raceView.mine.root.position;
+  switch (e.type) {
+    case 'board': toast(L.board, 3); sound.giggle(at); break;
+    case 'in': sound.crash(at, 0.15); break;
+    case 'go': toast(L.race, 3.2); sound.skid(at, 0.9); sound.bark(us, 2); suzie.bark(); break;
+    case 'swerve': toast(L.swerve, 1); sound.skid(at, 0.4); break;
+    case 'bump': sound.crash(at, e.force); raceView.mine.shake = raceView.theirs.shake = 0.3 + e.force; if (navigator.vibrate && touch) navigator.vibrate(30 + 60 * e.force); break;
+    case 'verge': toast(L.verge(e.left), 2); sound.skid(at, 0.7); sound.yelp(at); break;
+    case 'forced': toast(L.forced, 2.6); sound.skid(at, 1.5); sound.crash(at, 0.8); sound.yelp(at); break;
+    case 'out': toast(L.out, 2.4); sound.bark(us, 2); suzie.bark(); break;
+    case 'foot': { yaw = race.olivier.rot + Math.PI; pitch = 0.16; $('tDive').textContent = L.dive; break; }
+    case 'miss': toast(L.miss, 1); sound.giggle(race.ouou); break;
+    case 'lunge': sound.noise(null, 900, 0.3, 0.2); break;
+    case 'won': { record(1, race.elapsed); toast(L.got, 3); sound.fanfare(true); after = 4.5; break; }
+    case 'lost': sound.lose(); document.exitPointerLock?.(); show('escaped'); break;
+  }
+}
+function raceStep(dt, now) {
+  if (race.active && !paused) {
+    let mx = 0, mz = 0; for (const k of keys) if (MOVES[k]) { mx += MOVES[k][0]; mz += MOVES[k][1]; }
+    const push = Math.hypot(stick.x, stick.y), shift = keys.has('ShiftLeft') || keys.has('ShiftRight'); let input;
+    if (race.phase === 'foot') {
+      if (push > 0.12) { mx = stick.x; mz = -stick.y; }
+      const fx = -Math.sin(yaw), fz = -Math.cos(yaw), q = push > 0.12 ? push / Math.min(1, push * 1.25) : Math.hypot(mx, mz) || 1;
+      input = { x: (fx * mz - fz * mx) / q, z: (fz * mz + fx * mx) / q, sprint: shift || push > 0.93, lunge: once.lunge };
+    } else input = touch && !mx && !mz // on a phone the car accelerates by itself; pulling the stick down brakes
+      ? { steer: Math.abs(stick.x) < 0.08 ? 0 : Math.sign(stick.x) * Math.pow(Math.abs(stick.x), 1.3), gas: stick.y < 0.6, brake: stick.y >= 0.6, turbo: held, skip: once.lunge }
+      : { steer: mx, gas: mz > 0, brake: mz < 0, turbo: keys.has('Space') || shift, skip: once.lunge };
+    once.lunge = once.bait = once.seek = false;
+    for (let left = dt; left > 1e-4; left -= 0.034) { race.update(Math.min(left, 0.034), input); input.lunge = input.skip = false; }
+  }
+  for (const e of race.events.splice(0)) handleRace(e);
+  if (!racing) return;
+  if (after > 0 && !paused) { after -= dt; if (after <= 0) { document.exitPointerLock?.(); show('won'); } }
+  if (!paused) {
+    raceView.update(dt, now, race, camera.position); outfit.update(now, race.ouou.speed || 0, race.ouou.seat === 'car');
+    const { me, them } = race, run = race.phase === 'drive' || race.phase === 'spin';
+    if (race.phase === 'won' || race.phase === 'lost') { sound.engine('me', null); sound.engine('them', null); }
+    else { sound.engine('them', them.v / 46, raceView.theirs.root.position, run ? 1 : 0.3); sound.engine('me', me.v / 48, raceView.mine.root.position, me.v > 4 ? 1 : 0.3); }
+  } else for (const k of ['me', 'them']) sound.engine(k, null);
+  const o = race.olivier;
+  if (!raceView.film(dt, race, camera, baseFov)) aim(dt, now, o, (x, z) => raceView.level(x, z), race.phase === 'won');
+  $('clock').textContent = mmss(Math.ceil(race.time)); $('clock').classList.toggle('low', race.phase === 'drive' && race.time < 30);
+  $('catches').textContent = '●'.repeat(race.shoves) + '○'.repeat(Math.max(0, SHOVES - race.shoves)); $('pocket').textContent = race.phase === 'drive' ? `${Math.round(race.me.v * 3.6)} km/h` : '';
+  $('breath').firstElementChild.style.transform = `scaleX(${race.me.turbo})`; $('breath').classList.toggle('winded', !!race.me.dry); $('breath').style.opacity = race.phase === 'drive' ? 1 : 0;
+  if (performance.now() > toastEnd) $('toast').classList.remove('on');
+}
 function step(dt, now) {
   wind.value = now;
+  if (racing) { raceStep(dt, now); if (racing) return draw(dt, race.olivier.seat === 'car' ? raceView.mine.root.position : race.olivier); }
   if (game.phase === 'play' && !paused) {
     let mx = 0, mz = 0; for (const k of keys) if (MOVES[k]) { mx += MOVES[k][0]; mz += MOVES[k][1]; }
     const push = Math.hypot(stick.x, stick.y); if (push > 0.12) { mx = stick.x; mz = -stick.y; }
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw), L = push > 0.12 ? push / Math.min(1, push * 1.25) : Math.hypot(mx, mz) || 1;
     const input = { x: (fx * mz - fz * mx) / L, z: (fz * mz + fx * mx) / L, sprint: keys.has('ShiftLeft') || keys.has('ShiftRight') || push > 0.93, sneak: keys.has('KeyC') || (push > 0.12 && push < 0.45), ...once };
-    once.lunge = once.bait = false;
-    for (let left = dt; left > 1e-4; left -= 0.034) { game.update(Math.min(left, 0.034), input); input.lunge = input.bait = false; }
+    once.lunge = once.bait = once.seek = false;
+    for (let left = dt; left > 1e-4; left -= 0.034) { game.update(Math.min(left, 0.034), input); input.lunge = input.bait = input.seek = false; }
   }
   for (const e of game.events.splice(0)) handle(e);
-  if (after > 0) { after -= dt; if (after <= 0) { if (game.phase === 'won') { document.exitPointerLock?.(); show('won'); } else if (game.phase === 'caught') game.nextRound(); } }
-  if (game.phase === 'play' && !paused && (yellIn -= dt / yellGap(game.distance)) <= 0) { if (sayT > 0) yellIn = 0.2; else { yellIn = 0.85 + Math.random() * 0.3; yelling = 2.7; sound.yell(game.olivier); } }
+  if (after > 0) { after -= dt; if (after <= 0) { if (game.phase === 'won') { document.exitPointerLock?.(); show('park'); } else if (game.phase === 'caught') game.nextRound(); } }
   if (!paused) animate(dt, now);
+  if (!paused) syncClothes(dt);
+  outfit.update(now, game.ouou.speed || 0);
   aim(dt, now); hud(dt); syncPastry(now);
   world.update(camera.position, game.olivier, game.ouou);
-  const o = game.olivier, g = (R * 2) / sun.shadow.mapSize.x * 8;
+  draw(dt, game.olivier);
+}
+/** Shadows, ears and picture, centred on o. */
+function draw(dt, o) {
+  const g = (R * 2) / sun.shadow.mapSize.x * 8;
   const cx = Math.round((o.x + (camera.position.x - o.x) * -1.5) / g) * g, cz = Math.round((o.z + (camera.position.z - o.z) * -1.5) / g) * g;
   sun.target.position.set(cx, 0, cz); sun.position.copy(sun.target.position).addScaledVector(sunDir, 80);
-  sound.listener(camera.position.x, camera.position.y, camera.position.z, -Math.sin(yaw), -Math.cos(yaw));
+  camera.getWorldDirection(look); sound.listener(camera.position.x, camera.position.y, camera.position.z, look.x, look.z);
   if (composer) composer.render(dt); else renderer.render(scene, camera);
   // Lower the resolution on slower graphics cards
-  slow += dt; if (++frames === 90) { stats.fps = 90 / slow; if (document.hasFocus() && game.phase === 'play') { if (stats.fps < 42 && scale > 0.65) { scale *= 0.85; resize(); } } frames = 0; slow = 0; }
+  slow += dt; if (++frames === 90) { stats.fps = 90 / slow; if (document.hasFocus() && live()) { if (stats.fps < 42 && scale > 0.65) { scale *= 0.85; resize(); } } frames = 0; slow = 0; }
 }
 
 paint(0);
 loadAssets((p) => paint(p * 0.95), plain).then((a) => {
   assets = a; setSky(a.hdr);
-  const layout = buildLayout(); game = new Game(layout); world = buildWorld(scene, layout, a, quality);
+  const layout = buildLayout(); game = new Game(layout); park = new THREE.Group(); scene.add(park); world = buildWorld(park, layout, a, quality);
   olivier = new Character(a.characters.olivier, { shirt: '#7fa6cf', legs: '#2c3648', girth: 0.2 });
   ouou = new Character(a.characters.ouou, { shirt: '#d9c7b8', legs: '#b09a68', girth: 0.36, arms: 0.2, height: 0.95 });
   pat = new Character(a.characters.pat, { shirt: '#6d6847', legs: '#2c3648', girth: 0.23 }); suzie = new Dog(a.characters.suzie);
+  outfit = new Boxer(ouou.root, a.under); stink = new Stink(scene);
   scene.add(olivier.root, ouou.root, pat.root, suzie.root);
-  if (import.meta.env.DEV) window.dodue = { game, camera, scene, renderer, olivier, ouou, pat, suzie, assets, step, stats, keys, stick, set view(v) { [yaw, pitch] = v; }, sun };
-  ready = true; paint(); requestAnimationFrame((ms) => { last = ms; frame(ms); });
+  raceView = new RaceView(scene, a, quality, { olivier, ouou, suzie }); race = new Race(raceView.track);
+  if (import.meta.env.DEV) window.dodue = { race, raceView, game, camera, scene, renderer, olivier, ouou, pat, suzie, assets, step, stats, keys, stick, set view(v) { [yaw, pitch] = v; }, sun };
+  ready = true; paint(); warmRace(); requestAnimationFrame((ms) => { last = ms; frame(ms); });
 }).catch((e) => { console.error(e); $('go').textContent = 'Erreur : ' + e.message; });

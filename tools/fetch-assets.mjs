@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 const root = path.resolve(import.meta.dirname, '..'), out = path.join(root, 'raw-assets');
-const ALLOWED = new Set(['raw.githubusercontent.com', 'dl.polyhaven.org']);
+const ALLOWED = new Set(['tevy.dev', 'raw.githubusercontent.com', 'dl.polyhaven.org']);
 const list = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'assets-manifest.json')));
 let done = 0; const failed = [], queue = [...list];
 await Promise.all(Array.from({ length: 8 }, async () => {

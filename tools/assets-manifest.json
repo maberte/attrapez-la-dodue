@@ -833,5 +833,20 @@
   "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets/Avatars/Adults/Male_Adult_08/Textures/m014_opacity_color.tga",
   "dest": "rocketbox/m014_opacity_color.tga",
   "size": 16777260
+ },
+ {
+  "url": "https://tevy.dev/models/rally-car/v1/lod0.glb",
+  "dest": "models/rally-car/lod0.glb",
+  "size": 1637900
+ },
+ {
+  "url": "https://tevy.dev/models/rally-car/v1/lod1.glb",
+  "dest": "models/rally-car/lod1.glb",
+  "size": 347216
+ },
+ {
+  "url": "https://tevy.dev/models/rally-car/v1/lod2.glb",
+  "dest": "models/rally-car/lod2.glb",
+  "size": 122788
  }
 ]

@@ -5,6 +5,12 @@ export const ROUNDS = 3;
 const TIME = 180;          // seconds for all three catches
 const BONUS = 30;          // extra seconds after a catch
 const GIFT = 10;           // extra seconds for catching Pat
+const BREATH = 30;         // seconds Olivier can sprint before he has to rest
+const LEAD = 3.6;          // how far ahead of Olivier Suzie leads when she searches; she never goes past LEASH
+const LEASH = 5;
+/** What OuOu throws at Olivier, in this order. After that he only has his T-shirt and boxer shorts left. */
+export const CLOTHES = ['glove', 'glove', 'robe', 'boot', 'boot', 'shorts'];
+const STINK = 2.2;         // seconds a hit slows Olivier down
 const SPEED = { sneak: 1.5, jog: 3.6, sprint: 6.1 };
 const turn = (a, b, k) => { let d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return a + d * k; };
 
@@ -21,8 +27,10 @@ export class Game {
 
   reset() {
     const s = this.layout.start;
-    this.olivier = { x: s.x, z: s.z, rot: Math.PI, speed: 0, stamina: 1, winded: false, state: 'move', t: 0, lungeCd: 0 };
+    this.olivier = { x: s.x, z: s.z, rot: Math.PI, speed: 0, stamina: 1, winded: false, state: 'move', t: 0, lungeCd: 0, stink: 0 };
     this.ouou = { x: 0, z: 0, rot: 0, speed: 0, stamina: 1, state: 'hidden', t: 0, spot: null, path: null, pi: 0, seen: false };
+    this.flung = [];       // clothes in the air ('air'), on Olivier ('on') or on the ground ('down')
+    this.thrown = 0; this.tossIn = 0.3;
     this.croissants = [];
     this.baits = [];
     this.pocket = 1;
@@ -34,7 +42,7 @@ export class Game {
     this.callIn = 6;
     this.hide(true);
     this.placePat();
-    this.suzie = { x: s.x - 1.1, z: s.z + 0.6, rot: Math.PI, speed: 0, sit: false, idle: 0, path: null, pi: 0, repath: 0 };
+    this.suzie = { x: s.x - 1.1, z: s.z + 0.6, rot: Math.PI, speed: 0, sit: false, idle: 0, path: null, pi: 0, repath: 0, search: false, guide: null, track: 0, wait: 0 };
   }
   start() { this.phase = 'play'; this.emit('start'); }
 
@@ -75,7 +83,7 @@ export class Game {
   }
   drop(x, z) { this.croissants.push({ id: this.nextId = (this.nextId || 0) + 1, x, z, rot: this.R() * 6.28 }); }
 
-  /** input: {x, z} world direction wanted (length 0..1), sprint, sneak, lunge, bait (the last two once per press) */
+  /** input: {x, z} world direction wanted (length 0..1), sprint, sneak, lunge, bait, seek (the last three once per press) */
   update(dt, input) {
     if (this.phase !== 'play') return;
     dt = Math.min(dt, 0.05);
@@ -83,7 +91,9 @@ export class Game {
     this.time -= dt;
     this.moveOlivier(dt, input);
     this.moveOuou(dt);
+    this.moveClothes(dt);
     this.movePat(dt);
+    if (input.seek) this.askSuzie();
     this.moveSuzie(dt);
     if (this.phase !== 'play') return;
     if (this.time <= 0) { this.time = 0; this.phase = 'lost'; this.emit('lost'); }
@@ -95,11 +105,11 @@ export class Game {
     o.t += dt;
     let mag = Math.min(1, Math.hypot(input.x, input.z)), want = 0;
     const sprinting = input.sprint && mag > 0.1 && !o.winded && o.state === 'move';
-    if (sprinting) { o.stamina -= dt / 6.5; if (o.stamina <= 0) { o.stamina = 0; o.winded = true; this.emit('winded'); } }
+    if (sprinting) { o.stamina -= dt / BREATH; if (o.stamina <= 0) { o.stamina = 0; o.winded = true; this.emit('winded'); } }
     else { o.stamina = Math.min(1, o.stamina + dt / (mag > 0.1 ? 9 : 5)); if (o.stamina > 0.35) o.winded = false; }
 
     if (o.state === 'move') {
-      want = mag * (input.sneak ? SPEED.sneak : sprinting ? SPEED.sprint : SPEED.jog) * (o.winded ? 0.8 : 1);
+      want = mag * (input.sneak ? SPEED.sneak : sprinting ? SPEED.sprint : SPEED.jog) * (o.winded ? 0.8 : 1) * (o.stink > 0 ? 0.5 : 1);
       if (mag > 0.05) o.rot = turn(o.rot, Math.atan2(input.x, input.z), 1 - Math.exp(-12 * dt));
       if (input.lunge && o.lungeCd <= 0) {
         o.state = 'lunge'; o.t = 0; this.emit('lunge');
@@ -217,6 +227,30 @@ export class Game {
     if (u.crumb > 9) { u.crumb = 0; if (!u.bait) this.drop(u.x, u.z); }
   }
 
+  /** On the run, OuOu throws his clothes at Olivier one by one. A piece lands where Olivier is heading, so a swerve dodges it. */
+  moveClothes(dt) {
+    const o = this.olivier, u = this.ouou, d = this.distance;
+    o.stink = Math.max(0, o.stink - dt);
+    let air = false;
+    for (const f of this.flung) {
+      if (f.state === 'air') {
+        f.t += dt; air = true;
+        if (f.t >= f.T) {
+          if (Math.hypot(o.x - f.x, o.z - f.z) < 0.95) { f.state = 'on'; o.stink = STINK; this.emit('stink', { item: f.item }); }
+          else { f.state = 'down'; this.emit('dodge'); }
+        }
+      } else if (f.state === 'on' && o.stink <= 0) Object.assign(f, { state: 'down', x: o.x, z: o.z });
+    }
+    if (u.state !== 'run' || u.bait) return;
+    this.tossIn -= dt;
+    if (this.tossIn > 0 || air || o.stink > 0 || !u.seen || d < 2.5 || d > 12 || this.thrown >= CLOTHES.length) return;
+    const T = 0.35 + d / 14, v = (o.real || 0) * 0.85 * T;
+    const q = this.nav.resolve(o.x + Math.sin(o.rot) * v, o.z + Math.cos(o.rot) * v, 0.2);
+    this.flung.push({ id: this.thrown, item: CLOTHES[this.thrown], fx: u.x, fz: u.z, x: q.x, z: q.z, t: 0, T, state: 'air' });
+    this.thrown++; this.tossIn = 1.2 + this.R() * 1.3;
+    this.emit('toss', { last: this.thrown === CLOTHES.length });
+  }
+
   flee(state) {
     const u = this.ouou;
     if (state === 'startled') this.emit('found');
@@ -287,11 +321,41 @@ export class Game {
     this.emit('patCaught', { gift: GIFT });
   }
 
+  /** Olivier asks Suzie to look for OuOu, or calls her back. */
+  askSuzie() {
+    const s = this.suzie, u = this.ouou;
+    if (!s.search && u.seen && u.state !== 'hidden') return this.emit('point'); // already in plain sight
+    s.search = !s.search; s.sit = false; s.guide = null; s.track = 0; s.wait = 0;
+    this.emit(s.search ? 'seek' : 'heel');
+  }
+  /** The place where Suzie should be to show the way: a few steps ahead of Olivier on the path to OuOu. */
+  guide(dt) {
+    const s = this.suzie, o = this.olivier, u = this.ouou;
+    if ((s.track -= dt) <= 0) {
+      s.track = 0.35; s.guide = null;
+      const p = this.nav.path(o.x, o.z, u.x, u.z);
+      const a0 = p && p.pts[0], b0 = p && p.pts[1];
+      // Stays close when Olivier runs the other way, so no wall gets between them
+      const away = b0 && (o.real || 0) > 1 && Math.sin(o.rot) * (b0.x - a0.x) + Math.cos(o.rot) * (b0.z - a0.z) < 0;
+      let left = p ? Math.min(away ? 1.6 : LEAD, p.length - 1.6) : 0;
+      for (let i = 1; left > 0 && i < p.pts.length; i++) {
+        const a = p.pts[i - 1], b = p.pts[i], L = Math.hypot(b.x - a.x, b.z - a.z) || 1e-6, k = Math.min(1, left / L);
+        s.guide = { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, rot: Math.atan2(b.x - a.x, b.z - a.z) };
+        left -= L;
+      }
+    }
+    if ((s.wait += dt) > 4.5) { s.wait = 0; this.emit('here'); }
+    return s.guide;
+  }
+
   /** Suzie trots at Olivier's left side and sits when he stands still. She never gets in anyone's way. */
   moveSuzie(dt) {
     const s = this.suzie, o = this.olivier, fx = Math.sin(o.rot), fz = Math.cos(o.rot), real = o.real || 0;
     s.idle = real > 0.3 ? 0 : s.idle + dt;
-    const still = s.idle > 0.4, h = this.nav.resolve(o.x + fz * 1.05 - fx * (still ? -0.15 : 0.35), o.z - fx * 1.05 - fz * (still ? -0.15 : 0.35), 0.3);
+    if (s.search && this.ouou.seen && this.ouou.state !== 'hidden') s.search = false; // found: OuOu is on the run
+    const back = s.search && Math.hypot(o.x - s.x, o.z - s.z) > LEASH - 0.4; // too far: comes back to him first
+    const lead = s.search && !back ? this.guide(dt) : null;
+    const still = !lead && s.idle > 0.4, h = lead ? this.nav.resolve(lead.x, lead.z, 0.3) : this.nav.resolve(o.x + fz * 1.05 - fx * (still ? -0.15 : 0.35), o.z - fx * 1.05 - fz * (still ? -0.15 : 0.35), 0.3);
     const d = Math.hypot(h.x - s.x, h.z - s.z), dO = Math.hypot(o.x - s.x, o.z - s.z);
     if (s.sit) { if (dO < 2.3 && real < 0.3) { s.speed = 0; return; } s.sit = false; }
     if (still && (d < 0.35 || (dO < 1.7 && s.idle > 2.5))) { s.speed *= Math.exp(-10 * dt); s.rot = turn(s.rot, o.rot, 1 - Math.exp(-4 * dt)); if (s.idle > 1.6) s.sit = true; return; }
@@ -300,14 +364,19 @@ export class Game {
       if (s.repath <= 0) { const w = this.nav.path(s.x, s.z, h.x, h.z); s.path = w && w.pts; s.pi = 1; s.repath = 0.6; }
       if (s.path && s.path[s.pi]) tgt = s.path[s.pi];
     } else s.path = null;
-    const v = Math.min(7.4, tgt === h ? real + (d - 0.15) * 2.4 : 3 + dO), a = Math.atan2(tgt.x - s.x, tgt.z - s.z), was = s.rot;
-    if (d < 0.25 && real > 0.3) { s.rot = turn(s.rot, o.rot, 1 - Math.exp(-6 * dt)); }
+    const v = Math.min(back ? 12 : 7.4, (back ? 3 : 0) + (tgt === h ? real + (d - 0.15) * 2.4 : 3 + dO)), a = Math.atan2(tgt.x - s.x, tgt.z - s.z), was = s.rot;
+    if (lead && d < 0.25) s.rot = turn(s.rot, lead.rot, 1 - Math.exp(-6 * dt)); // looks the way to go
+    else if (d < 0.25 && real > 0.3) { s.rot = turn(s.rot, o.rot, 1 - Math.exp(-6 * dt)); }
     s.speed += (Math.max(0, v) - s.speed) * (1 - Math.exp(-8 * dt));
     const bx = s.x, bz = s.z, step = Math.min(s.speed * dt, d), q = this.nav.resolve(s.x + Math.sin(a) * step, s.z + Math.cos(a) * step, 0.25);
-    s.x = q.x; s.z = q.z; s.real = Math.hypot(s.x - bx, s.z - bz) / dt;
+    s.x = q.x; s.z = q.z;
+    // The limit holds even when Olivier turns and sprints away from her
+    const far = Math.hypot(s.x - o.x, s.z - o.z);
+    if (s.search && far > LEASH && this.nav.sees(o.x, o.z, s.x, s.z, 0)) { const to = Math.max(LEASH - 0.05, far - 9 * dt) / far, e = this.nav.resolve(o.x + (s.x - o.x) * to, o.z + (s.z - o.z) * to, 0.25); s.x = e.x; s.z = e.z; }
+    s.real = Math.hypot(s.x - bx, s.z - bz) / dt;
     if (d >= 0.25) s.rot = turn(was, a, 1 - Math.exp(-9 * dt));
     if (tgt !== h && Math.hypot(tgt.x - s.x, tgt.z - s.z) < 0.6) s.pi++;
-    s.lost = s.real < 0.3 && dO > 3 ? (s.lost || 0) + dt : 0;
+    s.lost = s.real < 0.3 && dO > 3 && d > 1 ? (s.lost || 0) + dt : 0;
     if (dO > 24 || s.lost > 2) { const b = this.nav.resolve(o.x - fx * 5, o.z - fz * 5, 0.3); if (this.nav.sees(o.x, o.z, b.x, b.z, 0)) { s.x = b.x; s.z = b.z; } s.lost = 0; }
   }
 
@@ -317,7 +386,7 @@ export class Game {
     o.state = 'move'; o.speed = 0; o.lungeCd = 1;
     u.speed = 0; u.state = 'caught'; u.bait = null;
     u.rot = Math.atan2(o.x - u.x, o.z - u.z); o.rot = u.rot + Math.PI;
-    this.baits = [];
+    this.baits = []; this.suzie.search = false;
     if (this.round >= ROUNDS) { this.phase = 'won'; this.emit('won', { time: this.elapsed }); }
     else { this.phase = 'caught'; this.time += BONUS; this.emit('caught', { round: this.round }); }
   }

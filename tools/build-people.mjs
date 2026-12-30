@@ -97,7 +97,8 @@ for (const [name, f] of Object.entries(CLIPS)) {
 }
 console.log('speeds m/s', speeds);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
-for (const [who, file, m] of [['olivier', 'Male_Adult_08.fbx', 'm014'], ['ouou', 'Male_Adult_01.fbx', 'm002'], ['pat', 'Male_Adult_08.fbx', 'm014']]) {
+// ONLY=ouou rebuilds one person
+for (const [who, file, m] of [['olivier', 'Male_Adult_08.fbx', 'm014'], ['ouou', 'Male_Adult_01.fbx', 'm002'], ['pat', 'Male_Adult_08.fbx', 'm014']].filter(([w]) => !process.env.ONLY || process.env.ONLY === w)) {
   const g = load(file); g.animations = []; g.children.filter((o) => o.isLight).forEach((o) => g.remove(o)); g.updateMatrixWorld(true); let mesh; g.traverse((o) => { if (o.isSkinnedMesh) mesh = o; });
   if (who === 'ouou') fatten(mesh); smile(mesh, { olivier: 0.8, ouou: 1.15, pat: 1.25 }[who]);
   const look = {}; {

@@ -49,8 +49,17 @@ export class Character {
       b.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(f.clone().applyQuaternion(p), (i ? -1 : 1) * this.look.arms));
     });
   }
+  /** Swings the right arm overhead, as in a throw. */
+  toss() { this.swing = 0.5; }
   update(dt, t) {
-    if (this.mixer) { this.mixer.update(dt); this.spread(); }
+    if (this.mixer) {
+      this.mixer.update(dt); this.spread();
+      if (this.swing > 0 && this.arms[1]) {
+        this.swing -= dt; this.root.updateWorldMatrix(true, true);
+        const b = this.arms[1], side = new THREE.Vector3(1, 0, 0).applyQuaternion(this.root.getWorldQuaternion(new THREE.Quaternion())).applyQuaternion(b.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
+        b.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(side, -2.6 * Math.sin(Math.max(0, this.swing) / 0.5 * Math.PI)));
+      }
+    }
     else {
       const low = this.name === 'crouch' ? 0.62 : 1;
       this.tilt.scale.y += (low - this.tilt.scale.y) * 0.15;
