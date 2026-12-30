@@ -1,0 +1,43 @@
+{
+ "models": {
+  "treeA": "models/treeA.glb",
+  "treeB": "models/treeB.glb",
+  "shrubA": "models/shrubA.glb",
+  "shrubB": "models/shrubB.glb",
+  "shrubC": "models/shrubC.glb",
+  "boulder": "models/boulder.glb",
+  "picnic": "models/picnic.glb",
+  "bench": "models/bench.glb",
+  "barrel": "models/barrel.glb",
+  "crate": "models/crate.glb",
+  "gnome": "models/gnome.glb",
+  "stump": "models/stump.glb",
+  "log": "models/log.glb",
+  "rocksA": "models/rocksA.glb",
+  "rocksB": "models/rocksB.glb",
+  "croissant": "models/croissant.glb",
+  "fernA": "models/fernA.glb",
+  "fernB": "models/fernB.glb",
+  "weed": "models/weed.glb",
+  "dandelion": "models/dandelion.glb",
+  "periwinkle": "models/periwinkle.glb"
+ },
+ "textures": {
+  "grass_diff": "textures/grass_diff.webp",
+  "grass_nor": "textures/grass_nor.webp",
+  "leaves_diff": "textures/leaves_diff.webp",
+  "leaves_nor": "textures/leaves_nor.webp",
+  "dirt_diff": "textures/dirt_diff.webp",
+  "dirt_nor": "textures/dirt_nor.webp",
+  "wall_diff": "textures/wall_diff.webp",
+  "wall_nor": "textures/wall_nor.webp",
+  "wall_arm": "textures/wall_arm.webp"
+ },
+ "hdr": "sky.hdr",
+ "characters": {
+  "olivier": "models/olivier.glb",
+  "ouou": "models/ouou.glb",
+  "pat": "models/pat.glb",
+  "suzie": "models/suzie.glb"
+ }
+}

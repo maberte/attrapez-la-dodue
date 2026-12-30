@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Attrapez la dodue</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🥐</text></svg>">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud" hidden>
+  <div id="clock">4:00</div>
+  <div id="catches"></div>
+  <div id="pocket"></div>
+  <div id="breath"><i></i></div>
+  <div id="toast" role="status"></div>
+  <div id="ear"></div>
+  <div id="shout"></div>
+  <div id="say"></div>
+  <div id="touch" hidden><div id="stick"><i></i></div><button id="tDive"></button><button id="tBait">🥐</button><button id="tPause" aria-label="Pause">❚❚</button></div>
+</div>
+<div id="panel"><div id="card">
+  <h1>Attrapez la dodue</h1>
+  <p id="lead"></p>
+  <div id="keys"></div>
+  <button id="go" disabled></button>
+  <div id="row"><button id="lang"></button><button id="quality"></button><button id="sound"></button></div>
+</div></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+export const T = {
+  fr: {
+    lead: "OuOu, alias la dodue, s'est caché dans le parc avec tous les croissants. Aidez Olivier à le retrouver et à l'attraper trois fois avant la fin du temps. Suzie vous accompagne, et Pat se cache quelque part lui aussi.",
+    keys: [['Z Q S D / flèches', 'Se déplacer'], ['Souris', 'Regarder autour'], ['Maj', 'Sprinter (attention au souffle)'], ['C', 'Marcher sans bruit'], ['Clic / Espace', "Plonger pour attraper"], ['F', 'Lancer un croissant : OuOu ne résiste jamais']],
+    suzie: 'Ouaf !', patFound: 'C’est Pat ! Attrapez-le aussi !', patLines: ['Aïe ! Je suis blessé !', 'Désolé, je dois arrêter de jouer…'], patCaught: (s) => `Pat est attrapé ! +${s} s`, patGone: 'Pat a quitté la partie',
+    touchKeys: [['Pouce gauche', 'Se déplacer (à fond pour sprinter, doucement pour ne pas faire de bruit)'], ['Pouce droit', 'Regarder autour'], ['Attraper', 'Plonger sur OuOu'], ['🥐', 'Lancer un croissant : OuOu ne résiste jamais']],
+    dive: 'Attraper', shout: 'OuOu ! OuOu !', load: 'Chargement', go: 'Jouer', resume: 'Reprendre', again: 'Rejouer', next: 'Continuer',
+    lang: 'English', quality: { high: 'Qualité : haute', low: 'Qualité : rapide' }, sound: ['Son : non', 'Son : oui'],
+    start: 'Suivez les croissants…', found: 'Trouvé ! Attrapez-le !', miss: 'Raté !', winded: "Olivier est essoufflé", hid: 'OuOu s’est recaché', lured: 'Oh, un croissant…', puff: 'OuOu reprend son souffle',
+    caught: (n) => `Attrapé ! ${n} sur 3`, round: 'Il file se recacher !', none: 'Plus de croissants',
+    won: ['La dodue est attrapée !', (t) => `Olivier a attrapé OuOu trois fois en ${t}.`], best: (t) => ` Record : ${t}.`,
+    lost: ['OuOu a gagné', 'Le temps est écoulé, et il a mangé tous les croissants.'], pause: 'Pause',
+  },
+  en: {
+    lead: 'OuOu, la dodue, is hiding in the park with all the croissants. Help Olivier find and catch OuOu three times before the time runs out. Suzie comes along, and Pat is hiding somewhere too.',
+    keys: [['W A S D / arrows', 'Move'], ['Mouse', 'Look around'], ['Shift', 'Sprint (watch your breath)'], ['C', 'Walk quietly'], ['Click / Space', 'Dive to catch'], ['F', 'Throw a croissant: OuOu can never resist']],
+    suzie: 'Woof!', patFound: 'It’s Pat! Catch him too!', patLines: ['Ow! I’m injured!', 'Sorry, I have to stop playing…'], patCaught: (s) => `Pat is caught! +${s} s`, patGone: 'Pat has left the game',
+    touchKeys: [['Left thumb', 'Move (push fully to sprint, gently to stay quiet)'], ['Right thumb', 'Look around'], ['Catch', 'Dive at OuOu'], ['🥐', 'Throw a croissant: OuOu can never resist']],
+    dive: 'Catch', shout: 'OuOu! OuOu!', load: 'Loading', go: 'Play', resume: 'Resume', again: 'Play again', next: 'Continue',
+    lang: 'Français', quality: { high: 'Quality: high', low: 'Quality: fast' }, sound: ['Sound: off', 'Sound: on'],
+    start: 'Follow the croissants…', found: 'Found! Catch OuOu!', miss: 'Missed!', winded: 'Olivier is out of breath', hid: 'OuOu is hiding again', lured: 'Ooh, a croissant…', puff: 'OuOu stops to breathe',
+    caught: (n) => `Caught! ${n} of 3`, round: 'OuOu runs off to hide again!', none: 'No croissants left',
+    won: ['La dodue is caught!', (t) => `Olivier caught OuOu three times in ${t}.`], best: (t) => ` Best: ${t}.`,
+    lost: ['OuOu wins', 'Time is up, and every croissant has been eaten.'], pause: 'Paused',
+  },
+};
