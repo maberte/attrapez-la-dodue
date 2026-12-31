@@ -47,7 +47,7 @@ export async function loadAssets(progress, lite) {
   const BASE = import.meta.env.BASE_URL + (lite ? 'assets-lite/' : 'assets/');
   let index = { models: {}, textures: {} };
   try {
-    const r = await fetch(BASE + 'index.json');
+    const r = await fetch(BASE + 'index.json', { cache: 'no-cache' }); // always ask for the current list. ?v=2 below gets past copies that browsers were told to keep for a day
     if (r.ok && (r.headers.get('content-type') || '').includes('json')) index = await r.json();
   } catch { /* stand-ins are used */ }
   const jobs = [], out = { models: {}, textures: {}, characters: {}, hdr: null, complete: !!index.characters };
@@ -78,10 +78,10 @@ export async function loadAssets(progress, lite) {
       if (/_diff$/.test(name)) t.colorSpace = THREE.SRGBColorSpace;
       out.textures[name] = t;
     }));
-  for (const [name, file] of Object.entries(index.characters || {})) job(gltf.loadAsync(BASE + file).then((g) => { out.characters[name] = g; }));
+  for (const [name, file] of Object.entries(index.characters || {})) job(gltf.loadAsync(BASE + file + (name === 'player' || name === 'ouou' ? '?v=2' : '')).then((g) => { out.characters[name] = g; }));
   if (index.characters) job(tl.loadAsync(BASE + 'models/ouou_under.webp').then((t) => { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = lite ? 2 : 8; out.under = t; }).catch(() => {}));
-  if (index.characters?.player) for (const who of ['jerome', 'lucas']) for (const part of ['head', 'body']) job(tl.loadAsync(`${BASE}models/${who}_${part}.webp`).then((t) => { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; ((out.kits ||= {})[who] ||= {})[part] = t; }));
-  if (index.characters?.player) for (const who of ['ouou', 'olivier']) job(tl.loadAsync(`${BASE}models/${who}_kit.webp`).then((t) => { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = lite ? 2 : 8; ((out.kits ||= {})[who] ||= {}).body = t; }));
+  if (index.characters?.player) for (const [who, part] of [['jerome', 'head'], ['jerome', 'body'], ['lucas', 'body'], ['mathieu', 'head'], ['mathieu', 'body'], ['stephan', 'body']]) job(tl.loadAsync(`${BASE}models/${who}_${part}.webp?v=2`).then((t) => { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; ((out.kits ||= {})[who] ||= {})[part] = t; }));
+  if (index.characters?.player) for (const who of ['ouou', 'olivier']) job(tl.loadAsync(`${BASE}models/${who}_kit.webp?v=2`).then((t) => { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = lite ? 2 : 8; ((out.kits ||= {})[who] ||= {}).body = t; }));
   if (index.characters) job(gltf.loadAsync(BASE + 'models/rally.glb').then((g) => { out.rally = g.scene; }));
   if (index.hdr) job(new HDRLoader().loadAsync(BASE + index.hdr).then((t) => { t.mapping = THREE.EquirectangularReflectionMapping; out.hdr = t; }));
   await Promise.all(jobs);

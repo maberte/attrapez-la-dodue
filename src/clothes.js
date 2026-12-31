@@ -169,5 +169,5 @@ export class Boxer {
     }
     P.needsUpdate = true; this.skirt.geometry.computeVertexNormals();
   }
-  size = { top: 0.06, length: 0.42, gap: 0.12, rx: 0.325, rz: 0.305, z: 0.06, thigh: 0.15, lean: 0 };
+  size = { top: 0.06, length: 0.42, gap: 0.12, rx: 0.27, rz: 0.256, z: 0.036, thigh: 0.135, lean: 0 };
 }

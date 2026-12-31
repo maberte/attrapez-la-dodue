@@ -11,7 +11,7 @@ import { Dog } from './dog.js';
 import { Boxer, garment, Stink } from './clothes.js';
 import { Race, SHOVES } from './race.js';
 import { RaceView } from './racing.js';
-import { Match, SAVES, GOALS } from './match.js';
+import { Match, WIN, SIDE } from './match.js';
 import { PitchView } from './pitch.js';
 import { sound } from './audio.js';
 import { T } from './text.js';
@@ -97,7 +97,7 @@ function setSky(hdr) {
 /** True while the player is in control, in the park or in the race. */
 const live = () => !paused && (inMatch ? match.active : racing ? race.active : game?.phase === 'play');
 /** The croissant and voice buttons do their own thing in the car: throw one at Stephan's window, and sound the horn. */
-const bait = () => { if (inMatch) return; if (racing || game.pocket) once.bait = true; else toast(t().none); }, call = () => { if (inMatch) return; if (racing) once.horn = true; else shout(); };
+const bait = () => { if (inMatch) { once.bait = true; return; } if (racing || game.pocket) once.bait = true; else toast(t().none); }, call = () => { if (inMatch) return; if (racing) once.horn = true; else shout(); };
 let held = false; // the big touch button is down
 const keys = new Set(), once = { lunge: false, bait: false, seek: false, horn: false };
 let yaw = 0, pitch = 0.16, ready = false;
@@ -180,7 +180,7 @@ function paint(progress = 1) {
   if (screen === 'pause') { h.textContent = L.pause; $('lead').textContent = ''; go.textContent = L.resume; }
   if (screen === 'park') { h.textContent = L.park[0]; go.textContent = L.toRace; $('lead').textContent = L.park[1](mmss(game.elapsed)) + L.best(mmss(Number(store.get(BEST[0], 0)))); }
   if (screen === 'won') { h.textContent = L.won[0]; go.textContent = L.toMatch; $('lead').textContent = L.won[1](mmss(race.elapsed)) + L.best(mmss(Number(store.get(BEST[1], 0)))); }
-  if (screen === 'matchWon') { h.textContent = L.matchWon[0]; go.textContent = L.rematch; $('lead').textContent = L.matchWon[1](mmss(match.elapsed), match.saves, match.goals) + L.best(mmss(Number(store.get(BEST[2], 0)))); }
+  if (screen === 'matchWon') { h.textContent = L.matchWon[0]; go.textContent = L.rematch; $('lead').textContent = L.matchWon[1](mmss(match.elapsed), match.pink, match.blue) + L.best(mmss(Number(store.get(BEST[2], 0)))); }
   if (screen === 'matchLost') { [h.textContent, $('lead').textContent] = L.matchLost; go.textContent = L.rematch; }
   if (screen === 'escaped') { h.textContent = L.escaped[0]; $('lead').textContent = L.escaped[1]; go.textContent = L.retry; }
   if (screen === 'lost') { h.textContent = L.lost[0]; $('lead').textContent = L.lost[1]; go.textContent = L.again; }
@@ -414,7 +414,7 @@ function handleRace(e) {
 /** Mission 3: the football match. */
 function setMatch(on) {
   if (on === inMatch) return; inMatch = on; if (on && racing) setRacing(false);
-  park.visible = !on; pat.root.visible = !on; document.body.classList.toggle('match', on); $('tDive').textContent = on ? t().plunge : t().dive; for (const m of [...pastry.values(), ...wear.values()]) m.visible = !on;
+  park.visible = !on; pat.root.visible = !on; document.body.classList.toggle('match', on); $('tDive').textContent = on ? t().slide : t().dive; $('tBait').textContent = on ? t().passIt : '🥐'; for (const m of [...pastry.values(), ...wear.values()]) m.visible = !on;
   if (on) { outfit.set(0); outfit.gloves.forEach((g) => { g.visible = false; }); outfit.skirt.visible = outfit.belt.visible = false; } else { outfit.set(game.thrown); camera.fov = baseFov; camera.updateProjectionMatrix(); } pitchView.show(on);
 }
 function startMatch() {
@@ -425,35 +425,45 @@ function startMatch() {
 let talker = null, talkText = '';
 const speak = (who, text, sec) => { talker = who; talkText = text; sayT = sec; };
 function handleMatch(e) {
-  const L = t(), any = (l) => l[Math.floor(Math.random() * l.length)], { ouou: u, adrien: a, lucas: l, jerome: j, olivier: o } = match;
+  const L = t(), any = (l) => l[Math.floor(Math.random() * l.length)], { ouou: u, adrien: a, lucas: l, jerome: j, olivier: o, mathieu: k } = match, by = match[e.by];
   switch (e.type) {
-    case 'start': toast(touch ? L.matchStartTouch : L.matchStart, 4); sound.whistle(); break;
-    case 'beaten': toast(L.beaten[e.kind], 1.3); sound.boot(a, 0.5); sound.rustle(j); break;
-    case 'pass': sound.boot(a, 0.8); break;
-    case 'jai': speak(u, L.jai, 1.5); sound.jai(u); break;
-    case 'shot': sound.boot(u, 1.4); break;
+    case 'start': toast(touch ? L.matchStartTouch : L.matchStart, 4.5); sound.whistle(); break;
+    case 'kickoff': toast(L.kickoff[e.side], 1.8); sound.whistle(); break;
+    case 'slide': sound.whoosh(true); sound.rustle(o); break;
+    case 'trick': sound.boot(a, 0.4); break;
+    case 'beaten': toast(e.who === 'olivier' ? L.dribbled : L.beaten[e.kind], 1.3); sound.rustle(match[e.who]); break;
+    case 'tackle': sound.boot(o, 0.8); if (touch) navigator.vibrate?.(30); toast(match.clear ? L.shootNow : L.mustOut, 1.8); break;
+    case 'turnover': if (e.side === 'pink' && e.by !== 'lucas' && !e.clear) toast(L.mustOut, 1.8); break;
+    case 'out': if (e.side === 'pink') { toast(L.shootNow, 1.6); sound.pickup(); } break;
+    case 'must': toast(L.mustOut, 1.8); break;
+    case 'stolen': toast(L.stolen[e.by], 1.4); sound.boot(by, 0.6); break;
+    case 'grab': toast(L.grab, 1.8); sound.boot(u, 0.4); break;
+    case 'pass': sound.boot(by, 0.8); break;
+    case 'jai': speak(u, L.jai, 1.3); sound.jai(u); break;
+    case 'shot': sound.boot(by, 1.4); break;
     case 'dive': sound.whoosh(true); break;
-    case 'saved': toast(any(L.saved), 1.5); sound.clap(o); sound.pickup(); if (touch) navigator.vibrate?.(40); break;
-    case 'goal': toast(any(L.goal), 2); sound.noise(null, 700, 0.4, 0.4); sound.giggle(u); woofAt({ x: -5.4, z: 0.4 }); if (match.goals < GOALS) sound.whistle(); break;
-    case 'hold': toast(touch ? L.giveTouch : L.give, 5); $('tDive').textContent = L.throwIt; break;
-    case 'give': toastEnd = 0; $('tDive').textContent = L.plunge; pitchView.cast.olivier.toss(); sound.noise(null, 1100, 0.25, 0.3); break;
-    case 'counter': toast(e.wrong ? L.wrong : L.counter, 1.8); sound.boot(j, 0.4); break;
-    case 'stolen': toast(L.stolen, 1.4); sound.boot(a, 0.5); break;
-    case 'hurt': speak(l, L.hurt, 3); sound.ouch(l); toast(L.hurtToast, 2.6); break;
-    case 'won': sayT = 0; record(2, match.elapsed); sound.whistle(3); sound.fanfare(true); woofAt({ x: -5.4, z: 0.4 }); after = 5; break;
-    case 'lost': sound.whistle(3); sound.lose(); after = 3.5; break;
+    case 'blocked': toast(L.blocked, 1.3); sound.boot(by, 0.9); break;
+    case 'saved': toast(any(L.saved), 1.5); sound.clap(k); break;
+    case 'wide': toast(L.wide, 1.5); break;
+    case 'goal': toast(L.goal[e.by] || L.goal.olivier, 2.2); sound.noise(null, 700, 0.4, 0.4); if (e.side === 'pink') { sound.pickup(); if (touch) navigator.vibrate?.(60); } else sound.giggle(u); woofAt({ x: -5.4, z: 0.4 }); if (match.active) sound.whistle(); break;
+    case 'throw': pitchView.crew.mathieu.toss(); sound.noise(null, 1100, 0.25, 0.3); break;
+    case 'jerome': toast(L.counter, 1.5); break;
+    case 'wrong': toast(L.wrong, 1.8); break;
+    case 'hurt': speak(l, L.hurt, 3); sound.ouch(l); toast(L.hurtToast, 2.2); break;
+    case 'won': sayT = 0; record(2, match.elapsed); sound.whistle(3); sound.fanfare(true); after = 5; break;
+    case 'lost': sayT = 0; sound.whistle(3); sound.lose(); after = 4; break;
   }
 }
 const woofAt = (p) => { sound.bark(p, 2); suzie.bark(); };
 function matchStep(dt, now) {
   if (match.active && !paused) {
-    let x = 0; for (const k of keys) if (MOVES[k]) x += MOVES[k][0]; if (Math.abs(stick.x) > 0.15) x = stick.x; const input = { x: Math.max(-1, Math.min(1, x)), dive: once.lunge }; once.lunge = false;
-    for (let left = dt; left > 1e-4; left -= 0.034) { match.update(Math.min(left, 0.034), input); input.dive = false; }
+    let x = 0, y = 0; for (const k of keys) if (MOVES[k]) { x += MOVES[k][0]; y += MOVES[k][1]; } if (Math.hypot(stick.x, stick.y) > 0.12) { x = stick.x; y = -stick.y; } const input = { x, y, act: once.lunge, pass: once.bait }; once.lunge = once.bait = false;
+    for (let left = dt; left > 1e-4; left -= 0.034) { match.update(Math.min(left, 0.034), input); input.act = input.pass = false; }
   } else if (!paused) match.rest(dt);
   for (const e of match.events.splice(0)) handleMatch(e);
   if (after > 0 && !paused) { after -= dt; if (after <= 0) { document.exitPointerLock?.(); show(match.phase === 'won' ? 'matchWon' : 'matchLost'); } }
   pitchView.update(paused ? 0 : dt, now, match, camera, baseFov);
-  $('clock').textContent = mmss(match.elapsed); $('catches').textContent = '●'.repeat(match.saves) + '○'.repeat(SAVES - match.saves); $('pocket').textContent = `⚽ ${match.goals} / ${GOALS}`;
+  $('clock').textContent = mmss(match.elapsed); $('catches').textContent = '●'.repeat(match.pink) + '○'.repeat(WIN - match.pink); $('pocket').textContent = `OuOu ${match.blue} / ${WIN}`; if (touch) { const own = SIDE[match.ball.owner] === 'pink', say = own ? t().shoot : t().slide; if ($('tDive').textContent !== say) $('tDive').textContent = say; }
   if (!paused) sayT -= dt; const talk = sayT > 0 && talker; if (talk) { $('say').textContent = talkText; mouth.set(talker.x, talker.state === 'hurt' ? 1 : 2.05, talker.z).project(camera); $('say').style.transform = `translate(-50%,-100%) translate(${Math.max(110, Math.min(innerWidth - 110, (mouth.x * 0.5 + 0.5) * innerWidth))}px,${Math.max(90, (0.5 - mouth.y * 0.5) * innerHeight)}px)`; }
   $('say').classList.toggle('on', !!talk && mouth.z < 1); if (performance.now() > toastEnd) $('toast').classList.remove('on');
   draw(dt, { x: 0, z: 1 });
@@ -530,11 +540,11 @@ loadAssets((p) => paint(p * 0.95), plain).then((a) => {
   assets = a; setSky(a.hdr);
   const layout = buildLayout(); game = new Game(layout); park = new THREE.Group(); scene.add(park); world = buildWorld(park, layout, a, quality);
   olivier = new Character(a.characters.olivier, { shirt: '#7fa6cf', legs: '#2c3648', girth: 0.2 });
-  ouou = new Character(a.characters.ouou, { shirt: '#d9c7b8', legs: '#b09a68', girth: 0.36, arms: 0.2, height: 0.95 });
+  ouou = new Character(a.characters.ouou, { shirt: '#d9c7b8', legs: '#b09a68', girth: 0.32, arms: 0.14, height: 0.95 });
   pat = new Character(a.characters.pat, { shirt: '#6d6847', legs: '#2c3648', girth: 0.23 }); suzie = new Dog(a.characters.suzie);
   outfit = new Boxer(ouou.root, a.under); stink = new Stink(scene);
   scene.add(olivier.root, ouou.root, pat.root, suzie.root);
-  raceView = new RaceView(scene, a, quality, { olivier, ouou, suzie }); race = new Race(raceView.track); pitchView = new PitchView(scene, a, quality, { olivier, ouou, suzie }); match = new Match();
+  raceView = new RaceView(scene, a, quality, { olivier, ouou, suzie }); race = new Race(raceView.track); a.renderer = renderer; pitchView = new PitchView(scene, a, quality, { olivier, ouou, suzie }); match = new Match();
   if (import.meta.env.DEV) window.dodue = { match, pitchView, race, raceView, game, camera, scene, renderer, olivier, ouou, pat, suzie, assets, step, stats, keys, stick, set view(v) { [yaw, pitch] = v; }, sun };
   ready = true; paint(); warmRace(); requestAnimationFrame((ms) => { last = ms; frame(ms); });
 }).catch((e) => { console.error(e); $('go').textContent = 'Erreur : ' + e.message; });

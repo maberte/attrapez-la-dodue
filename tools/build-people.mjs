@@ -19,7 +19,7 @@ const png = ({ d, w, h, c }) => sharp(d, { raw: { width: w, height: h, channels:
 
 const partName = (mesh, i) => [].concat(mesh.material)[i].name.split('_')[1];
 /** Rounds the body in its rest pose. Lengths are in centimetres; each vertex moves away from the axis of the bones that hold it. */
-function fatten(mesh) {
+function fatten(mesh, amount = 0.65) {
   const g = mesh.geometry, P = g.attributes.position, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, bones = mesh.skeleton.bones, bind = mesh.bindMatrix;
   const inv = bind.clone().invert(), head = mesh.skeleton.boneInverses.map((m) => new THREE.Vector3().setFromMatrixPosition(m.clone().invert()).applyMatrix4(inv));
   const at = (n) => head[bones.findIndex((b) => b.name === n)];
@@ -45,7 +45,7 @@ function fatten(mesh) {
         const c = at('Bip01_Head'), h = (H(v) - H(c)), q = bump(h, 2, 5); d.copy(v).sub(c); d.addScaledVector(up, -d.dot(up)); const f = d.dot(fwd); d.addScaledVector(fwd, -f); sum.addScaledVector(d, w * 0.27 * q); if (h < 3 && f > 0) sum.addScaledVector(fwd, w * f * 0.05 * q);
       } else if (/Hand|Finger/.test(n)) { a.copy(v).sub(head[bi]); }
     }
-    v.add(sum); P.setXYZ(i, v.x, v.y, v.z);
+    v.addScaledVector(sum, amount); P.setXYZ(i, v.x, v.y, v.z);
   }
   bend(mesh, old);
 }
@@ -102,7 +102,7 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 // ONLY=ouou rebuilds one person
 for (const [who, file, m] of [['olivier', 'Male_Adult_08.fbx', 'm014'], ['ouou', 'Male_Adult_01.fbx', 'm002'], ['pat', 'Male_Adult_08.fbx', 'm014'], ['player', 'Male_Adult_01.fbx', 'm002']].filter(([w]) => !process.env.ONLY || process.env.ONLY === w)) {
   const g = load(file); g.animations = []; g.children.filter((o) => o.isLight).forEach((o) => g.remove(o)); g.updateMatrixWorld(true); let mesh; g.traverse((o) => { if (o.isSkinnedMesh) mesh = o; });
-  if (who === 'ouou') fatten(mesh); smile(mesh, { olivier: 0.8, ouou: 1.15, pat: 1.25, player: 0.6 }[who]);
+  if (who === 'ouou') fatten(mesh); smile(mesh, { olivier: 0.8, ouou: 1.15, pat: 1.25, player: 1.15 }[who]);
   const look = {}; {
     for (const p of ['head', 'body']) look[p] = { color: tga(`${m}_${p}_color.tga`), normal: tga(`${m}_${p}_normal.tga`), spec: tga(`${m}_${p}_specular.tga`) };
     const raw = (o) => ({ color: o.color.d, normal: o.normal.d, spec: o.spec.d });
@@ -111,7 +111,7 @@ for (const [who, file, m] of [['olivier', 'Male_Adult_08.fbx', 'm014'], ['ouou',
       for (const [n, [kit, hair]] of Object.entries(TEAM).reverse()) {
         for (const p of ['head', 'body']) for (const [k, d] of Object.entries(raw(look[p]))) keep[p][k].copy(d);
         await S.kitHead(raw(look.head), hair); await S.kitBody(raw(look.body), kit);
-        if (n !== 'adrien') for (const p of ['head', 'body']) await sharp(look[p].color.d, { raw: { width: 2048, height: 2048, channels: 3 } }).resize(LITE ? 512 : 1024).webp({ quality: 86 }).toFile(`${OUT}${n}_${p}.webp`);
+        if (n !== 'adrien') for (const p of n === 'lucas' || n === 'stephan' ? ['body'] : ['head', 'body']) await sharp(look[p].color.d, { raw: { width: 2048, height: 2048, channels: 3 } }).resize(LITE ? 512 : 1024).webp({ quality: 86 }).toFile(`${OUT}${n}_${p}.webp`);
       }
     }
     const [beard, scalp] = LOOKS[who] ? await LOOKS[who][0](raw(look.head)) : []; if (LOOKS[who]) await LOOKS[who][1](raw(look.body));

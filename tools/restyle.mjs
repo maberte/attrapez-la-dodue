@@ -182,19 +182,22 @@ export async function underBody2(color) {
 }
 
 // ---------- Footballers: the stock short-sleeved figure, painted in a kit. Shorts and shirt take their folds from the stock cloth ----------
+/** The band around the neck opening, on the body texture. */
+const NECK = '<path d="M504 541L498 528L489 509L489 485L487 470L491 459L512 457L533 459L537 470L536 482L534 500L530 513L520 522L514 530L507 541Z" stroke="#fff" stroke-width="20" stroke-linejoin="round"/>';
 /** kit: {shirt, trim, shorts, socks, boots, name, number} with [r, g, b] colours; stripe: faint darker hoops, band: a colour across the chest */
 export async function kitBody({ color, normal, spec }, kit) {
   const coat = await mask('<path d="M326 0H698V944H326Z"/>' + two('<path d="M0 492L30 475L95 444L190 444L265 478L320 530V628H0Z"/>')), shoes = await mask(two('<path d="M320 700L336 790L334 886L352 880L440 1000V1024H213V900L240 880V760L286 712Z"/>')), sole = await mask(two('<path d="M320 700L336 790L334 886L300 880L240 880V760L286 712Z"/>'));
-  const shorts = await mask(two('<path d="M0 0H312V256H0Z"/>')), socks = await mask(two('<path d="M0 366H316V478L265 478L190 444H95L30 475L0 492Z"/>'), 1), rim = await mask(two('<path d="M0 366H316V384H0Z"/>'), 0.7);
-  const trim = await mask(two('<path d="M0 604H320V628H0Z"/><path d="M326 0H344V330H326ZM332 560H350V880H332Z"/><path d="M272 0H312V256H272Z"/>') + '<path d="M448 424H576L566 520Q540 548 512 572Q484 548 458 520Z"/>', 1);
+  const shorts = await mask(two('<path d="M0 0H312V256H0Z"/>')), socks = await mask(two('<path d="M0 302H316V478L265 478L190 444H95L30 475L0 492Z"/>'), 1), rim = await mask(two('<path d="M0 302H316V322H0Z"/>'), 0.7);
+  const trim = await mask(two('<path d="M0 604H320V628H0Z"/><path d="M326 0H344V330H326ZM332 560H350V880H332Z"/><path d="M272 0H312V256H272Z"/>') + NECK + '<path d="M360 876H670V910H360Z"/>', 1), placket = await mask('<path d="M448 424H576L570 520L540 590H484L454 520Z"/>', 6);
   const chest = await mask('<path d="M326 604H698V668H326Z"/>', 0.7);
   const print = await mask(`<g transform="rotate(180 512 215)" text-anchor="middle" font-family="Arial" font-weight="bold"><text x="512" y="150" font-size="34" textLength="${Math.min(170, kit.name.length * 26)}">${kit.name}</text><text x="512" y="290" font-size="150">${kit.number}</text></g><text x="512" y="662" text-anchor="middle" font-family="Arial" font-weight="bold" font-size="72">${kit.number}</text>`, 0.7);
   const src = Buffer.from(color), small = await sharp(src, { raw: { width: N, height: N, channels: 3 } }).resize(512).toColourspace('b-w').raw().toBuffer(), wide = Buffer.alloc(512 * 512);
   for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) { let m = 0; for (let k = -5; k <= 5; k++) m = Math.max(m, small[Math.min(511, Math.max(0, y + k)) * 512 + x]); wide[y * 512 + x] = m; } // loses the printed stripes, keeps the folds
   const shade = await sharp(wide, { raw: { width: 512, height: 512, channels: 1 } }).blur(5).resize(N).toColourspace('b-w').raw().toBuffer(), put = (i, c, v, k) => mix(color, i, c.map((q) => q * v), k);
+  flat(normal, placket, 1);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const i = y * N + x, foot = shoes[i] > 128 && (x < 672 || x > 1376 || y > 1888) && y > 1400, mesh = 1 + (((x >> 2) + (y >> 2)) % 2 ? 0.02 : -0.02) + (noise(x * 0.9, y * 0.9) - 0.5) * 0.06;
-    if (coat[i] > 128 && !foot) { const v = Math.pow(Math.max(0.5, shade[i] / 200), 1.3) * mesh * (kit.stripe && Math.sin(y * 0.105) > 0 ? 0.8 : 1); put(i, kit.shirt, v, 1); if (kit.band && chest[i] && y > 1100) put(i, kit.band, v, chest[i] / 255); if (trim[i]) put(i, kit.trim, v, trim[i] / 255); if (print[i]) put(i, kit.trim, v, print[i] / 255); mix(spec, i, [70, 70, 70], 1); }
+    const i = y * N + x, foot = shoes[i] > 128 && (x < 672 || x > 1376 || y > 1822) && y > 1400, mesh = 1 + (((x >> 2) + (y >> 2)) % 2 ? 0.02 : -0.02) + (noise(x * 0.9, y * 0.9) - 0.5) * 0.06;
+    if (coat[i] > 128 && !foot) { const v = (Math.pow(Math.max(0.5, shade[i] / 200), 1.3) * (1 - placket[i] / 255) + placket[i] / 255) * mesh * (kit.stripe && Math.sin(y * 0.105) > 0 ? 0.8 : 1); put(i, kit.shirt, v, 1); if (kit.band && chest[i] && y > 1100) put(i, kit.band, v, chest[i] / 255); if (trim[i]) put(i, kit.trim, v, trim[i] / 255); if (print[i]) put(i, kit.trim, v, print[i] / 255); mix(spec, i, [70, 70, 70], 1); }
     else if (foot) { const l = lum(src, i), v = 0.6 + l / 300; put(i, sole[i] > 128 ? [40, 40, 42] : kit.boots, v, 0.92); mix(spec, i, [110, 110, 110], 1); }
     else if (shorts[i]) { const v = Math.max(0.45, Math.min(1.2, lum(src, i) / 145)) * mesh; put(i, kit.shorts, v, shorts[i] / 255); if (trim[i]) put(i, kit.trim, v, trim[i] / 255); mix(spec, i, [70, 70, 70], 1); }
     else if (socks[i]) { const v = (0.88 + 0.18 * noise(x * 0.02, y * 0.02)) * (1 + Math.sin(x * 0.55) * 0.05); put(i, kit.socks, v, socks[i] / 255); if (rim[i]) put(i, kit.trim, v, rim[i] / 255); mix(normal, i, [128, 128, 255], socks[i] / 255 * 0.8); mix(spec, i, [25, 25, 25], socks[i] / 255); }
@@ -211,13 +214,4 @@ export async function kitHead({ color, normal, spec }, { hair, stubble = 0, shor
   const m = short ? Buffer.alloc(N * N) : await mask(OLDHAIR, 9), brow = await mask(two('<path d="M385 280Q392 244 440 240L490 252L488 270L440 262Z"/>'), 5), src = Buffer.from(color);
   for (let i = 0; i < N * N; i++) { const k = Math.max(m[i], lum(src, i) < 110 ? brow[i] * 0.8 : 0) / 255; if (k) { const v = Math.min(1.05, Math.pow(lum(src, i) / 80, 0.75)); mix(color, i, hair.map((c) => c * v), k * Math.min(1, Math.max(0, (112 - lum(src, i)) / 45))); } }
   if (stubble) { const b = await mask(BEARD + LIPS, 14); tint(color, b, [78, 60, 52], 0.25 * stubble); await hairs(color, normal, b, 16000 * stubble | 0, [290, 312, 444, 262], () => Math.PI / 2, 1.8, (t) => [40 + t * 36, 30 + t * 26, 24 + t * 22], 0.6); }
-}
-/** Olivier's goalkeeper kit on his own figure: a long-sleeved shirt and dark trousers. */
-export async function keeperBody({ color }, kit) {
-  const cloth = await mask(TORSO + SLEEVE + FORE), src = Buffer.from(color), fore = await mask(FORE, 1.5), collar = await mask('<path d="M448 452H576L560 512L512 556L464 512Z"/>', 1.5), cuff = await mask(two('<path d="M0 820H262V870H0Z"/>'), 1), pad = await mask(two('<path d="M40 640H230V720H40Z"/>'), 8), hem = await mask(two('<path d="M296 0H318V480H296Z"/>'), 1);
-  const print = await mask(`<g transform="rotate(180 512 215)" text-anchor="middle" font-family="Arial" font-weight="bold"><text x="512" y="160" font-size="34">${kit.name}</text><text x="512" y="300" font-size="150">${kit.number}</text></g><text x="512" y="690" text-anchor="middle" font-family="Arial" font-weight="bold" font-size="60">${kit.number}</text>`, 0.7);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x, l = lum(src, i), q = 1 + (((x >> 2) + (y >> 2)) % 2 ? 0.02 : -0.02), blue = src[i * 3 + 2] > src[i * 3] + 14 && l > 40;
-    if (cloth[i] > 128 && (blue || fore[i] || (x > 800 && x < 1240 && y > 880 && y < 1700))) { const plain = fore[i] || (x > 990 && x < 1060 && y > 1000) || !blue, v = (plain ? 0.96 + 0.1 * noise(x * 0.02, y * 0.03) : Math.pow(l / 158, 1.4)) * q; const c = kit.shirt.map((z) => z * v); mix(color, i, c, 1); if (pad[i]) mix(color, i, kit.dark.map((z) => z * v), pad[i] / 255 * 0.6); for (const m of [collar, cuff, print, hem]) if (m[i]) mix(color, i, kit.trim.map((z) => z * v), m[i] / 255); }
-    else if (y > 1700 && x > 860 && x < 1190 && l > 40) mix(color, i, kit.shirt.map((z) => z * l / 175), 1);
-    else if (y < 940 && (x < 620 || x > 1428)) { const v = 0.4 + l / 70; mix(color, i, kit.shorts.map((z) => z * v), 1); } }
 }

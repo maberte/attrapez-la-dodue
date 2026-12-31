@@ -31,7 +31,7 @@ export function point(bone, next, x, y, z, frame) {
   A.setFromMatrixPosition(next.matrixWorld).sub(B.setFromMatrixPosition(bone.matrixWorld)).normalize(); B.set(x, y, z).normalize().applyQuaternion(frame);
   Q.setFromUnitVectors(A, B); bone.parent.getWorldQuaternion(P); bone.quaternion.premultiply(P.clone().invert().multiply(Q).multiply(P));
 }
-function helmet(color, band) {
+export function helmet(color, band) {
   const g = new THREE.Group(), shell = new THREE.MeshPhysicalMaterial({ color, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.05 }), visor = new THREE.MeshPhysicalMaterial({ color: '#0b0d10', roughness: 0.08, metalness: 0.6, clearcoat: 1 });
   const add = (q, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(q, m); o.position.set(x, y, z); o.castShadow = true; g.add(o); };
   add(new THREE.SphereGeometry(0.158, 40, 28).scale(0.94, 1.04, 1.1), shell); add(new THREE.CylinderGeometry(0.125, 0.115, 0.13, 32).scale(1, 1, 1.12), shell, 0, -0.12, 0.005);

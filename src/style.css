@@ -75,5 +75,6 @@ body.race #say{font-size:clamp(18px,2.2vw,26px);max-width:none;white-space:nowra
 #hud:has(~ #panel:not([hidden])) :is(#touch,#toast,#say,#shout,#ear){visibility:hidden}
 
 /* Football: only the stick and the dive button */
-body.match #tSeek,body.match #tBait,body.match #tShout,body.match #breath{display:none}
+body.match #tBait{width:74px;height:74px;font-size:15px;font-weight:700}
+body.match #tSeek,body.match #tShout,body.match #breath{display:none}
 body.match #say{font-size:clamp(20px,2.6vw,32px);max-width:none;white-space:nowrap}
