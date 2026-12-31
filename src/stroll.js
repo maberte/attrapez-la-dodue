@@ -24,7 +24,7 @@ export class StrollView {
     const me = w.me, v = this.ground, posing = w.photo > 0;
     for (const [id, p] of Object.entries(w.folk)) {
       const c = this.folk[id]; c.root.position.set(p.x, level(p.x, p.z), p.z); c.root.rotation.set(0, p.rot, 0);
-      if (id === 'suzie') { const a = p === me ? 0 : Math.atan2(me.x - p.x, me.z - p.z) - p.rot; c.update(dt, now, { rot: p.rot, speed: p.speed, sit: posing || (p.speed < 0.2 && w.still > 1.2) }, posing ? 0 : Math.atan2(Math.sin(a), Math.cos(a)), posing || p !== me ? 0.3 : 0); continue; }
+      if (id === 'suzie') { const a = p === me ? 0 : Math.atan2(me.x - p.x, me.z - p.z) - p.rot; c.update(dt, now, { rot: p.rot, speed: p.speed, sit: posing || (p.speed < 0.2 && w.still > 1.2) }, posing ? 0 : Math.atan2(Math.sin(a), Math.cos(a)), posing || p !== me ? 0.12 : 0); continue; }
       if (posing) c.play(id === 'ouou' ? 'laugh' : 'cheer', 0.25); else if (p.joy > 0 && p.speed < 0.4) c.play(JOY[id] || 'cheer', 0.25); else c.gait(p.speed, SETS[id] || RUN);
       c.update(dt, now); if (p.kick !== undefined) { v.kick(c, p.kick); p.kick += dt; if (p.kick > 0.6) p.kick = undefined; }
     }

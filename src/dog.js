@@ -1,21 +1,45 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 
-/** Fine short hairs, as a normal map drawn once. */
-function furTexture() {
-  const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
-  g.fillStyle = 'rgb(128,128,255)'; g.fillRect(0, 0, S, S);
-  for (let i = 0; i < 5200; i++) { const x = Math.random() * S, y = Math.random() * S, l = 8 + Math.random() * 18, v = Math.random() < 0.5 ? -1 : 1; g.strokeStyle = `rgba(${128 + v * 10},${128 + v * 75},215,0.5)`; g.lineWidth = 0.7 + Math.random() * 0.8; for (const ox of [0, -S]) { g.beginPath(); g.moveTo(x + ox, y); g.lineTo(x + ox + l, y + (Math.random() - 0.5) * 4); g.stroke(); } }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+const FUR = 'float hf(vec3 p){ p = fract(p*vec3(.1031,.1030,.0973)); p += dot(p, p.yxz+33.33); return fract((p.x+p.y)*p.z); } float nf(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(hf(i),hf(i+vec3(1,0,0)),f.x),mix(hf(i+vec3(0,1,0)),hf(i+vec3(1,1,0)),f.x),f.y),mix(mix(hf(i+vec3(0,0,1)),hf(i+vec3(1,0,1)),f.x),mix(hf(i+vec3(0,1,1)),hf(i+1.),f.x),f.y),f.z); }';
+/** A black coat: layer upon layer of the skin, each a little further out and combed along the way the hair lies. shells 0: the skin itself. */
+function coat(scale, shells) {
+  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.62, envMapIntensity: 1 });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uS = { value: scale };
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 color; ${shells ? 'attribute float aH;' : 'const float aH = 0.;'} uniform float uS; varying vec3 vP, vF, vL; varying float vH, vLen;`)
+      .replace('#include <skinning_vertex>', `#include <skinning_vertex>
+        vec3 lie = color.rgb*2.-1., N0 = normalize(objectNormal), F0 = normalize((bindMatrixInverse*(skinMatrix*(bindMatrix*vec4(lie,0.)))).xyz); F0 = normalize(F0 - N0*dot(F0,N0));
+        vP = position*uS; vL = lie; vH = aH; vLen = color.a; vF = (modelViewMatrix*vec4(F0,0.)).xyz; float len = color.a*.02; transformed += (N0*(aH*.3) + F0*(aH*aH*1.1))*len;`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vP, vF, vL; varying float vH, vLen; ${FUR}`)
+      .replace('#include <map_fragment>', `
+        vec3 L = normalize(vL), q0 = vP - L*dot(vP,L)*.88; float px = length(vViewPosition)*.0011, near = 1.-smoothstep(.0012,.0045,px), mid = 1.-smoothstep(.0025,.0065,px); float locks = nf(q0*60.)*.3 + mix(.5, nf(q0*190.+7.), mid)*.4 + mix(.5, nf(q0*430.+3.), near)*.3, fine = mix(.5, nf(q0*800.), near);
+        float cell = px < .002 ? .0013 : px < .005 ? .0021 : .0036, hair = 0.;
+        ${shells ? `{ vec3 p = vP/cell + 2.4*vec3(nf(vP*260.), nf(vP*260.+31.), nf(vP*260.+67.)), c = floor(p), f = fract(p)-.5; float a = hf(c), b = hf(c+19.7), top = (.3+.7*b)*(.55+.75*locks); vec3 j = vec3(hf(c+3.1), hf(c+5.3), hf(c+7.7))-.5; if (vH > mix(.7, top, mid) || length(f-j*.45) > mix(1., mix(.72,.2,vH/top), mid) || vLen < .02) discard; hair = a; }` : ''}
+        float deep = mix(.45, 1., ${shells ? 'vH' : 'smoothstep(.2,.02,vLen)'}); diffuseColor.rgb = mix(vec3(.0035,.0032,.0034), vec3(.0085,.0068,.0058), locks*deep)*(.85+.3*hair*near);`)
+      .replace('#include <normal_fragment_maps>', `vec3 T = normalize(vF), Bt = normalize(cross(normal, T)); normal = normalize(normal + (Bt*(locks-.5)*.9 + Bt*(fine-.5)*.4 + T*(nf(q0*60.+3.)-.5)*.5)*smoothstep(.0,.2,vLen+.05));`)
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= mix(.08, .4, locks)*deep; material.specularF90 = .3*deep;')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        #if NUM_DIR_LIGHTS > 0
+        { vec3 H = normalize(directLight.direction + geometryViewDir), T1 = normalize(T + normal*((locks-.5)*.7+.12)), T2 = normalize(T + normal*((fine-.5)*.8-.1)); float s1 = sqrt(max(0.,1.-pow(dot(T1,H),2.))), s2 = sqrt(max(0.,1.-pow(dot(T2,H),2.))), lit = smoothstep(-.1,.45,dot(normal,directLight.direction));
+          reflectedLight.directSpecular += directLight.color*lit*deep*(vec3(.95,.97,1.)*pow(s1,110.)*.034*(.25+1.3*locks*locks) + vec3(1.,.88,.78)*pow(s2,24.)*.0022*(.5+locks)); }
+        #endif
+        { float rim = pow(1.-abs(dot(normal,geometryViewDir)),3.); reflectedLight.indirectSpecular += (irradiance + iblIrradiance)*RECIPROCAL_PI*deep*(.011+.034*locks*locks+.014*fine*locks)*(1.+1.8*rim)*vec3(.94,.97,1.04); }`);
+  };
+  m.customProgramCacheKey = () => 'coat' + shells; return m;
 }
 
 /** Suzie: her skeleton is moved by code, so her steps always match her speed. */
 export class Dog {
-  constructor(gltf) {
-    this.root = new THREE.Group(); this.b = {}; this.rest = {}; this.phase = 0; this.sit = 0; this.go = 0; this.run = 0; this.turn = 0; this.lift = 0; this.barkT = 9; this.last = null;
+  constructor(gltf, phone) {
+    this.root = new THREE.Group(); this.b = {}; this.rest = {}; this.phase = 0; this.sit = 0; this.go = 0; this.run = 0; this.turn = 0; this.lift = 0; this.barkT = 9; this.last = null; this.flap = 0; this.flapV = 0;
     if (!gltf) return;
-    const m = clone(gltf.scene); this.root.add(m); const fur = furTexture();
-    m.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; if (o.material.name === 'coat') { o.material.normalMap = fur; o.material.normalScale.setScalar(1.1); } } if (o.isBone) { this.b[o.name] = o; this.rest[o.name] = o.position.clone(); } });
+    const m = clone(gltf.scene), layers = phone ? 7 : 18; let skin; this.root.add(m);
+    m.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; if (o.material.name === 'coat') skin = o; else if (o.material.name === 'eye') o.material.envMapIntensity = 1.4; } if (o.isBone) { this.b[o.name] = o; this.rest[o.name] = o.position.clone(); } });
+    if (!skin) return; const g = skin.geometry; g.computeBoundingBox(); const size = 1.265 / (g.boundingBox.max.z - g.boundingBox.min.z); skin.material = coat(size, 0);
+    const q = new THREE.InstancedBufferGeometry(); q.index = g.index; for (const [k, a] of Object.entries(g.attributes)) q.setAttribute(k, a); const H = new Float32Array(layers); for (let i = 0; i < layers; i++) H[i] = (i + 1) / layers; q.setAttribute('aH', new THREE.InstancedBufferAttribute(H, 1)); q.instanceCount = layers;
+    const fur = new THREE.SkinnedMesh(q, coat(size, layers)); fur.bind(skin.skeleton, skin.bindMatrix); fur.position.copy(skin.position); fur.quaternion.copy(skin.quaternion); fur.scale.copy(skin.scale); fur.frustumCulled = false; fur.receiveShadow = true; skin.parent.add(fur);
+    const at = new THREE.Vector3(); fur.onBeforeRender = (r, s, cam) => { at.setFromMatrixPosition(this.root.matrixWorld); const d = at.distanceTo(cam.position); q.instanceCount = d < 6 ? layers : d < 14 ? Math.ceil(layers / 2) : 2; };
   }
   bark() { this.barkT = 0; }
   /** s: {rot, speed, sit}; glance: angle to what she looks at, relative to her body */
@@ -38,7 +62,7 @@ export class Dog {
       if (front) {
         b['fu' + S].rotation.x = mix(-sw * A - lift * 0.18 - flex, 0.80, sit); b['fl' + S].rotation.x = mix(lift * (0.75 + 0.5 * run), 0, sit); b['fp' + S].rotation.x = mix(lift * 1.0, -0.04, sit);
       } else {
-        b['hu' + S].rotation.x = mix(-sw * A * 1.05 - lift * 0.25, -0.36, sit); b['hl' + S].rotation.x = mix(lift * (0.65 + 0.35 * run), 1.62, sit); b['hp' + S].rotation.x = mix(-lift * 0.6, -1.65, sit);
+        b['hu' + S].rotation.x = mix(-sw * A * 1.05 - lift * 0.25, -0.36, sit); b['hl' + S].rotation.x = mix(lift * (0.65 + 0.35 * run), 1.62, sit); b['hp' + S].rotation.x = mix(-lift * 0.6, -1.65, sit); if (b['ht' + S]) b['ht' + S].rotation.x = mix(lift * 0.7, 1.12, sit);
       }
     }
     // Head: steady while moving, turned to whatever she watches; the tail wags
@@ -46,5 +70,7 @@ export class Dog {
     b.neck.rotation.set(mix(0.1 * go + 0.3 * run - pitch * 0.6, 0.42, sit) - bark * 0.25, this.glance * 0.5, 0);
     b.head.rotation.set(mix(-0.05 - 0.2 * run, 0.28, sit) - this.lift - bark * 0.3, this.glance * 0.5, Math.sin(t * 0.7) > 0.86 && sit > 0.8 ? 0.2 : 0);
     const wag = Math.sin(t * (sit > 0.5 ? 9 : 13)) * mix(0.42, 0.2, run); b.tail1.rotation.set(mix(0.42 - 0.1 * run, 0.72, sit), wag, 0); b.tail2.rotation.set(mix(0.22, 0.05, sit), wag * 0.7, 0); b.tail3.rotation.set(0.12, wag * 0.6, 0);
+    // The ears lag behind the movement of the head
+    const pull = -go * (0.12 + 0.35 * run) * Math.max(0, Math.sin(w * (run > 0.5 ? 1 : 2))) - bark * 0.35; this.flapV += ((pull - this.flap) * 160 - this.flapV * 13) * Math.min(dt, 0.04); this.flap += this.flapV * Math.min(dt, 0.04); if (b.earL) { b.earL.rotation.set(this.glance * 0.05, 0, -this.flap * 0.8); b.earR.rotation.set(this.glance * -0.05, 0, this.flap * 0.8); }
   }
 }

@@ -321,7 +321,7 @@ function animate(dt, now) {
   const slope = (heightAt(s.x + Math.sin(s.rot) * 0.4, s.z + Math.cos(s.rot) * 0.4) - heightAt(s.x - Math.sin(s.rot) * 0.4, s.z - Math.cos(s.rot) * 0.4)) / 0.8;
   suzie.root.position.set(s.x, heightAt(s.x, s.z), s.z); suzie.root.rotation.set(-Math.atan(slope), s.rot, 0, 'YXZ');
   const watch = u.seen && Math.hypot(u.x - s.x, u.z - s.z) < 14 ? u : p.seen && game.patFree ? p : s.sit ? o : null, turnTo = watch ? Math.atan2(watch.x - s.x, watch.z - s.z) - s.rot : 0;
-  suzie.update(dt, now, { rot: s.rot, speed: game.phase === 'play' ? s.speed : 0, sit: s.sit || (game.phase !== 'play' && !party) }, Math.atan2(Math.sin(turnTo), Math.cos(turnTo)), watch === o ? 0.35 : 0);
+  suzie.update(dt, now, { rot: s.rot, speed: game.phase === 'play' ? s.speed : 0, sit: s.sit || (game.phase !== 'play' && !party) }, Math.atan2(Math.sin(turnTo), Math.cos(turnTo)), watch === o ? 0.15 : 0);
   if (game.phase === 'play') {
     stepO += (o.real || 0) * dt; if (stepO > (o.speed > 4.5 ? 1.5 : 0.95)) { stepO = 0; if (!o.sneak) sound.step(null, false, false); }
     stepU += u.speed * dt; if (stepU > 1.15) { stepU = 0; sound.step(u, false, true); }
@@ -600,7 +600,7 @@ loadAssets((p) => paint(p * 0.95), plain).then((a) => {
   const layout = buildLayout(); game = new Game(layout); park = new THREE.Group(); scene.add(park); world = buildWorld(park, layout, a, quality);
   olivier = new Character(a.characters.olivier, { shirt: '#7fa6cf', legs: '#2c3648', girth: 0.2 });
   ouou = new Character(a.characters.ouou, { shirt: '#d9c7b8', legs: '#b09a68', girth: 0.32, arms: 0.14, height: 0.95 });
-  pat = new Character(a.characters.pat, { shirt: '#6d6847', legs: '#2c3648', girth: 0.23 }); suzie = new Dog(a.characters.suzie);
+  pat = new Character(a.characters.pat, { shirt: '#6d6847', legs: '#2c3648', girth: 0.23 }); suzie = new Dog(a.characters.suzie, quality === 'phone');
   outfit = new Boxer(ouou.root, a.under); stink = new Stink(scene);
   scene.add(olivier.root, ouou.root, pat.root, suzie.root);
   raceView = new RaceView(scene, a, quality, { olivier, ouou, suzie }); race = new Race(raceView.track); a.renderer = renderer; pitchView = new PitchView(scene, a, quality, { olivier, ouou, suzie }); match = new Match(); walk = new Walk(pitchView.place.solid); strollView = new StrollView(pitchView, { olivier, ouou, suzie });
