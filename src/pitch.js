@@ -67,12 +67,12 @@ export class PitchView {
   constructor(scene, assets, quality, cast) {
     const phone = quality === 'phone', G = this.group = new THREE.Group(); G.visible = false; scene.add(G); this.scene = scene; this.cast = cast; this.place = buildStadium(G, assets, quality);
     const L = { shirt: '#c22', legs: '#eee', girth: 0.22 }; this.crew = {}; this.kits = assets.kits;
-    for (const n of ['adrien', 'jerome', 'lucas', 'stephan', 'mathieu']) { const p = this.crew[n] = new Character(assets.characters.player, n === 'mathieu' ? { ...L, arms: 0.02 } : L); const kit = assets.kits?.[n]; if (kit) p.root.traverse((m) => { if (m.isMesh && m.material.map) { const part = /head/i.test(m.material.name) ? 'head' : /body/i.test(m.material.name) ? 'body' : ''; if (part && kit[part]) { m.material = m.material.clone(); m.material.map = kit[part]; } } }); G.add(p.root); }
+    for (const n of ['adrien', 'jerome', 'pat', 'stephane', 'mathieu']) { const p = this.crew[n] = new Character(assets.characters.player, n === 'mathieu' ? { ...L, arms: 0.02 } : L); const kit = assets.kits?.[n]; if (kit) p.root.traverse((m) => { if (m.isMesh && m.material.map) { const part = /head/i.test(m.material.name) ? 'head' : /body/i.test(m.material.name) ? 'body' : ''; if (part && kit[part]) { m.material = m.material.clone(); m.material.map = kit[part]; } } }); G.add(p.root); }
     const stock = assets.characters.player && part(assets.characters.player.scene, /body/i); this.suits = [];
     if (stock) {
       const cut = footballCut(stock), high = footballCut(stock, 0.2), bare = cut.clone(), U = cut.attributes.uv, hand = (i) => U.getY(i) > 0.868 && (U.getX(i) < 0.225 || U.getX(i) > 0.775);
       bare.setIndex(Array.from(cut.index.array).filter((_, i, l) => { const t = i - i % 3; return ![0, 1, 2].every((e) => hand(l[t + e])); })); // the keeper's hands are inside the gloves
-      for (const n of ['adrien', 'jerome', 'lucas', 'stephan', 'mathieu']) part(this.crew[n].root, /body/i).geometry = n === 'lucas' ? high : n === 'mathieu' ? bare : cut; // Pat's and Olivier's necks are shorter
+      for (const n of ['adrien', 'jerome', 'pat', 'stephane', 'mathieu']) part(this.crew[n].root, /body/i).geometry = n === 'pat' ? high : n === 'mathieu' ? bare : cut; // Pat's and Olivier's necks are shorter
       const o = part(cast.olivier.root, /body/i), u = part(cast.ouou.root, /body/i), bones = {}; cast.olivier.root.traverse((b) => { if (b.isBone) bones[b.name] = b; });
       if (o && this.kits?.olivier && stock.skeleton.bones.every((b) => bones[b.name])) { // Olivier's own body is a suit: he borrows the footballers' one
         const mat = stock.material.clone(); mat.map = this.kits.olivier.body;
@@ -80,7 +80,7 @@ export class PitchView {
       }
       if (u && this.kits?.ouou) { const M = u.material, own = [u.geometry, M.map, M.normalMap, M.roughnessMap, M.metalnessMap], kit = [footballCut(u), this.kits.ouou.body, stock.material.normalMap, stock.material.roughnessMap, stock.material.metalnessMap]; this.suits.push((on) => { [u.geometry, M.map, M.normalMap, M.roughnessMap, M.metalnessMap] = on ? kit : own; }); }
     }
-    if (assets.characters.player && assets.characters.pat) borrowHead(this.crew.lucas.root, assets.characters.pat.scene); // Lucas is Pat from the first mission
+    if (assets.characters.player && assets.characters.pat) borrowHead(this.crew.pat.root, assets.characters.pat.scene); // the same Pat as in the park, cap included
     spikes(this.crew.adrien.root, '#0c0a09', phone ? 700 : 2600); spikes(this.crew.mathieu.root, '#33231a', phone ? 700 : 2600);
     this.crew.jerome.root.scale.setScalar(1.03); this.crew.adrien.root.scale.set(1.07, 0.98, 1.07);
     this.ball = football(); G.add(this.ball); this.spin = 0;
@@ -88,8 +88,8 @@ export class PitchView {
     this.arrow = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.45, 4).rotateX(Math.PI), new THREE.MeshStandardMaterial({ color: '#ffc02e', emissive: '#a86400', roughness: 0.4 })); G.add(this.arrow);
     // Where the ball has to come out: the edge of the penalty area lights up
     { const { x, z } = AREA, w = 0.22, bar = (W, D, X, Z) => new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2).translate(X, 0.025, Z); this.edge = new THREE.Mesh(mergeGeometries([bar(2 * x, w, 0, z), bar(w, z, -x, z / 2), bar(w, z, x, z / 2)]), new THREE.MeshBasicMaterial({ color: '#ffd23d', transparent: true, depthWrite: false, fog: false })); this.edge.visible = false; G.add(this.edge); }
-    // Stephan keeps his rally helmet on
-    { const head = this.bone(this.crew.stephan, 'Head'), h = this.helmet = helmet('#e7b416', '#a3130f'); if (head) { this.crew.stephan.root.updateMatrixWorld(true); h.position.setFromMatrixPosition(head.matrixWorld); h.position.y += 0.085; h.position.z += 0.02; G.updateMatrixWorld(true); h.updateMatrixWorld(true); head.attach(h); } }
+    // Stephane keeps his rally helmet on
+    { const head = this.bone(this.crew.stephane, 'Head'), h = this.helmet = helmet('#e7b416', '#a3130f'); if (head) { this.crew.stephane.root.updateMatrixWorld(true); h.position.setFromMatrixPosition(head.matrixWorld); h.position.y += 0.085; h.position.z += 0.02; G.updateMatrixWorld(true); h.updateMatrixWorld(true); head.attach(h); } }
     // Goalkeeper's gloves for Mathieu
     this.gloves = ['L', 'R'].map((S) => { const h = this.bone(this.crew.mathieu, S + '_Hand'), f = this.bone(this.crew.mathieu, S + '_Finger2'); if (!h || !f) return null; this.crew.mathieu.root.updateMatrixWorld(true); const g = new THREE.Group(), a = h.getWorldPosition(new THREE.Vector3()), b = f.getWorldPosition(new THREE.Vector3()), y = b.clone().sub(a).normalize(), th = this.bone(this.crew.mathieu, S + '_Finger0').getWorldPosition(new THREE.Vector3()).sub(a), x = th.addScaledVector(y, -th.dot(y)).normalize(), z = new THREE.Vector3().crossVectors(x, y);
       const palm = new THREE.MeshStandardMaterial({ color: '#d8f03a', roughness: 0.75 }), cuff = new THREE.MeshStandardMaterial({ color: '#17191c', roughness: 0.7 }), put = (geo, m) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; g.add(o); };
@@ -111,19 +111,19 @@ export class PitchView {
   put(c, p, y = 0) { c.root.position.set(p.x, y, p.z); c.root.rotation.set(0, p.rot, 0); }
 
   update(dt, now, m, camera, fov) {
-    const { olivier, ouou, suzie } = this.cast, { adrien, jerome, lucas, stephan, mathieu } = this.crew, o = m.mathieu, u = m.ouou, b = m.ball, V = new THREE.Vector3(), ease = (r, k) => 1 - Math.exp(-r * dt * (k || 1)), won = m.phase === 'won', lost = m.phase === 'lost', shot = m.phase === 'shot' && m.target, party = m.phase === 'goal' || won || lost ? (m.shooter && ['olivier', 'jerome'].includes(m.shooter) ? 'pink' : 'blue') : '';
+    const { olivier, ouou, suzie } = this.cast, { adrien, jerome, pat, stephane, mathieu } = this.crew, o = m.mathieu, u = m.ouou, b = m.ball, V = new THREE.Vector3(), ease = (r, k) => 1 - Math.exp(-r * dt * (k || 1)), won = m.phase === 'won', lost = m.phase === 'lost', shot = m.phase === 'shot' && m.target, party = m.phase === 'goal' || won || lost ? (m.shooter && ['olivier', 'jerome'].includes(m.shooter) ? 'pink' : 'blue') : '';
     if (m.cut) { m.cut = false; this.fresh = true; }
     // The six players: running, sliding, sitting on the grass
-    for (const [c, p, team, set] of [[adrien, m.adrien, 'blue', RUN], [stephan, m.stephan, 'blue', RUN], [ouou, u, 'blue', RUN_U], [jerome, m.jerome, 'pink', RUN], [olivier, m.olivier, 'pink', RUN]]) {
+    for (const [c, p, team, set] of [[adrien, m.adrien, 'blue', RUN], [stephane, m.stephane, 'blue', RUN], [ouou, u, 'blue', RUN_U], [jerome, m.jerome, 'pink', RUN], [olivier, m.olivier, 'pink', RUN]]) {
       this.put(c, p); if (party === team && p.state !== 'fallen') c.play(c === ouou ? 'laugh' : 'cheer'); else c.gait(p.speed, set);
       const flat = p.state === 'fallen' ? smooth(p.t / 0.25 + (p.long < 0.5 ? 0.8 : 0)) * (1 - smooth((p.t - p.long) / 0.35)) : p.state === 'slide' ? smooth(p.t / 0.15) * 0.85 : p.state === 'lunge' ? 0.35 * smooth(p.t / 0.3) : 0; c.tilt.rotation.x = -1.42 * flat; c.tilt.position.y = 0.13 * flat; c.update(dt, now);
       if (flat > 0.02) { const q = c.tilt.getWorldQuaternion(new THREE.Quaternion()); this.limb(c, ['R_Thigh', 'R_Calf', 'R_Foot'], [-0.15, -0.7, 0.75], [-0.1, -0.95, 0.2], q, flat); this.limb(c, ['L_Thigh', 'L_Calf', 'L_Foot'], [0.3, -0.9, 0.3], [0.1, -0.8, -0.5], q, flat); }
       if (p.state === 'aim') this.kick(c, p.t - 0.24); else if (p.state === 'windup') this.kick(c, p.t - 1.15); else if (p.state === 'kick') this.kick(c, p.t);
     }
     if (u.state === 'windup' && u.t < 0.75) { const q = ouou.root.getWorldQuaternion(UP); for (const [S, s] of [['L', 1], ['R', -1]]) this.limb(ouou, [S + '_UpperArm', S + '_Forearm', S + '_Hand'], [s * 0.7, 0.7, 0.1], [s * 0.35, 0.95, 0.1], q, smooth(u.t / 0.15) * (1 - smooth((u.t - 0.55) / 0.2))); } // "It's mine!"
-    // Lucas holds his knee and rolls about
-    const l = m.lucas, hurt = l.state === 'hurt' ? smooth(l.t / 0.35) : l.state === 'limp' ? 1 - smooth(l.t / 0.8) : 0; this.put(lucas, l); lucas.gait(l.speed, l.state === 'limp' ? LIMP : RUN); lucas.tilt.rotation.set(-1.45 * hurt, 0, Math.sin(now * 3.1) * 0.38 * hurt, 'ZXY'); lucas.tilt.position.y = 0.15 * hurt; lucas.update(dt, now);
-    if (hurt > 0.02) { const q = lucas.tilt.getWorldQuaternion(new THREE.Quaternion()), w = Math.sin(now * 7) * 0.08; this.limb(lucas, ['R_Thigh', 'R_Calf', 'R_Foot'], [-0.12, -0.15 + w, 1], [0, -0.95, -0.35], q, hurt); this.limb(lucas, ['L_Thigh', 'L_Calf', 'L_Foot'], [0.2, -0.85, 0.5 - w], [0.1, -0.85, -0.5], q, hurt); for (const [S, s] of [['L', 1], ['R', -1]]) this.limb(lucas, [S + '_UpperArm', S + '_Forearm', S + '_Hand'], [s * 0.35, -0.8, 0.25], [-s * 0.4 - 0.15, -0.45, 0.75], q, hurt); }
+    // Pat holds his knee and rolls about
+    const l = m.pat, hurt = l.state === 'hurt' ? smooth(l.t / 0.35) : l.state === 'limp' ? 1 - smooth(l.t / 0.8) : 0; this.put(pat, l); pat.gait(l.speed, l.state === 'limp' ? LIMP : RUN); pat.tilt.rotation.set(-1.45 * hurt, 0, Math.sin(now * 3.1) * 0.38 * hurt, 'ZXY'); pat.tilt.position.y = 0.15 * hurt; pat.update(dt, now);
+    if (hurt > 0.02) { const q = pat.tilt.getWorldQuaternion(new THREE.Quaternion()), w = Math.sin(now * 7) * 0.08; this.limb(pat, ['R_Thigh', 'R_Calf', 'R_Foot'], [-0.12, -0.15 + w, 1], [0, -0.95, -0.35], q, hurt); this.limb(pat, ['L_Thigh', 'L_Calf', 'L_Foot'], [0.2, -0.85, 0.5 - w], [0.1, -0.85, -0.5], q, hurt); for (const [S, s] of [['L', 1], ['R', -1]]) this.limb(pat, [S + '_UpperArm', S + '_Forearm', S + '_Hand'], [s * 0.35, -0.8, 0.25], [-s * 0.4 - 0.15, -0.45, 0.75], q, hurt); }
 
     // Mathieu, in goal
     const diving = o.state !== 'up', side = diving ? o.dir : 0, prone = o.state === 'dive' ? smooth(o.t / 0.26) : o.state === 'down' ? 1 - smooth((o.t - 0.4) / 0.35) : 0, turned = Math.max(-1, Math.min(1, o.vx / 3.4)) * 0.75 * (diving ? 0 : 1), saving = m.plan?.saved && (shot || m.phase === 'caught'); this.side = side || this.side || 0;

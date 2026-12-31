@@ -1,4 +1,4 @@
-// node test/race.mjs FROM TO [idle]: a simple driver chases Stephan's car many times and proves the race can be won.
+// node test/race.mjs FROM TO [idle]: a simple driver chases Stephane's car many times and proves the race can be won.
 // With "idle" it drives behind them and never pushes: that must lose.
 import { Track, ROAD } from '../src/track.js'; import { Race } from '../src/race.js';
 const track = new Track(), [FROM, TO] = [Number(process.argv[2] || 1), Number(process.argv[3] || 20)], IDLE = process.argv[4] === 'idle', CLUMSY = process.argv[4] === 'clumsy'; // clumsy: reacts late, oversteers, uses no turbo

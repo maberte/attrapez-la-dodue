@@ -1,11 +1,11 @@
-// The car chase after the park: Stephan drives OuOu away, Olivier follows and pushes their car off the road.
+// The car chase after the park: Stephane drives OuOu away, Olivier follows and pushes their car off the road.
 // Then OuOu gets out, and Olivier catches him on foot. Rules only: racing.js draws it.
 import { rng } from './layout.js';
 import { ROAD } from './track.js';
 import { RAMPS, STACKS, SNACKS, along, lift, airLeft } from './fun.js';
 
 export const RACE_TIME = 180;
-export const SHOVES = 5;         // times their car has to be pushed onto the verge; Stephan saves it every time but the last
+export const SHOVES = 5;         // times their car has to be pushed onto the verge; Stephane saves it every time but the last
 const LONG = 4.3, WIDE = 1.85;   // room a car takes
 const TOP = 39, TURBO = 48, THEIRS = 33;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), sign = (v) => (v < 0 ? -1 : 1);
@@ -19,7 +19,7 @@ export class Race {
     this.them = { s: 34, d: 2.4, psi: 0, v: 0, push: 0, dv: 0, loose: 0, off: 0, aim: 0, wander: 0, swerve: 0, next: 5, flee: 0, blind: 0, h: 0, vz: 0, tilt: 0, roll: 0 };
     this.me = { s: 14, d: -1.6, psi: 0, v: 0, push: 0, dv: 0, steer: 0, turbo: 1, boost: false, off: false, h: 0, vz: 0, tilt: 0, roll: 0 };
     this.shoves = 0; this.hits = 0; this.hitCd = 0;
-    this.snacks = 2; this.flight = null; this.throwCd = 0; this.hornCd = 0; this.rage = 0; this.rageCd = 0; // rage: seconds until Stephan shouts, 0 when calm
+    this.snacks = 2; this.flight = null; this.throwCd = 0; this.hornCd = 0; this.rage = 0; this.rageCd = 0; // rage: seconds until Stephane shouts, 0 when calm
     this.stacks = STACKS.map(() => 0); this.eaten = SNACKS.map(() => 0); // seconds until each one is back
     // On foot. seat: 'run' to the car, 'car', then 'out'
     const c = this.track.at(this.them.s - 9, 3.6);
@@ -51,7 +51,7 @@ export class Race {
     }
   }
 
-  /** Stephan shouts only when he is pushed onto the side of the road. */
+  /** Stephane shouts only when he is pushed onto the side of the road. */
   anger(wait = 0.25) { if (this.rageCd <= 0 && !this.rage) this.rage = wait; }
   /** Croissants, horn, box pyramids and tricks. */
   fool(dt, input) {
@@ -76,7 +76,7 @@ export class Race {
     this.collide(input); this.fool(dt, input);
     const h = this.them, over = Math.abs(h.d) - ROAD;
     if (over < -0.35 || h.flee > 0 || h.fly || h.ramp) return;
-    // On the verge: Stephan gets back on the road and speeds away, except the last time
+    // On the verge: Stephane gets back on the road and speeds away, except the last time
     h.side = sign(h.d);
     if (++this.shoves >= SHOVES) { this.phase = 'spin'; this.t = 0; this.emit('forced', { hits: this.hits }); this.rageCd = 0; this.anger(1.2); }
     else { h.flee = 2.6; h.push = -h.side * 3.4; h.loose = 0; h.swerve = 0; this.me.v *= 0.86; this.emit('verge', { left: SHOVES - this.shoves }); this.anger(0.5); }
@@ -100,7 +100,7 @@ export class Race {
   driveThem(dt) {
     const h = this.them, me = this.me, g = this.gap, was = h.d, beside = Math.abs(g) < 7;
     h.loose -= dt; h.next -= dt; h.swerve -= dt; h.flee -= dt; h.blind -= dt; h.wander += dt;
-    // Stephan weaves, blocks the way, and now and then swerves at Olivier
+    // Stephane weaves, blocks the way, and now and then swerves at Olivier
     if (h.next <= 0) { h.next = 3 + this.R() * 3; if (beside) { h.swerve = 0.7; this.emit('swerve'); } }
     h.aim = h.swerve > 0 ? me.d : beside ? h.d * 0.5 : g > 0 && g < 16 && this.R() < 0.9 ? clamp(me.d, -2.4, 2.4) * 0.7 : Math.sin(h.wander * 0.6) * 1.7;
     // He likes the ramps too; with jam on the window he zigzags

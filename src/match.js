@@ -1,7 +1,7 @@
 // Mission 3, the football match: three against three with one goal and one neutral goalkeeper, Mathieu.
-// The player is Olivier, with Jerome and Lucas in pink, against Adrien, OuOu and Stephan in blue. A team that wins the ball
+// The player is Olivier, with Jerome and Pat in pink, against Adrien, OuOu and Stephane in blue. A team that wins the ball
 // must take it out of the penalty area before it may shoot. Adrien never passes and never shoots: he dribbles round the
-// penalty area until OuOu takes the ball off his feet, shouts "J'ai !" and shoots. Lucas injures himself whenever he gets the ball.
+// penalty area until OuOu takes the ball off his feet, shouts "J'ai !" and shoots. Pat injures himself whenever he gets the ball.
 // Rules only; pitch.js draws it. The goal line is z = 0 and the pitch lies towards +z; the player looks at the goal, so right is +x.
 import { rng } from './layout.js';
 export const WIN = 5;                              // goals to win
@@ -9,8 +9,8 @@ export const GOAL = { half: 3.66, high: 2.44, deep: 1.7 }, AREA = { x: 20.16, z:
 const LINE = 0.7, BALL = 0.11;                     // where Mathieu stands, and the size of the ball
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
-export const SIDE = { olivier: 'pink', jerome: 'pink', lucas: 'pink', adrien: 'blue', ouou: 'blue', stephan: 'blue' };
-const ALL = Object.keys(SIDE), BLUES = ['adrien', 'stephan', 'ouou'];
+export const SIDE = { olivier: 'pink', jerome: 'pink', pat: 'pink', adrien: 'blue', ouou: 'blue', stephane: 'blue' };
+const ALL = Object.keys(SIDE), BLUES = ['adrien', 'stephane', 'ouou'];
 export const inside = (p) => Math.abs(p.x) < AREA.x && p.z < AREA.z;
 
 export class Match {
@@ -27,8 +27,8 @@ export class Match {
   go(phase) { this.phase = phase; this.t = 0; }
   /** Everyone in place, with the ball outside the penalty area for one team. */
   places(team) {
-    const blue = team === 'blue', at = { adrien: blue ? [0, 24] : [1, 15], ouou: blue ? [-7, 21] : [-5, 13], stephan: blue ? [8, 21] : [6, 12], olivier: blue ? [1, 14.5] : [0, 25], jerome: blue ? [3, 18.5] : [7, 21], lucas: [-12, 17] };
-    for (const n of ALL) { const p = this[n]; Object.assign(p, { x: at[n][0], z: at[n][1], speed: 0, cool: 0, state: n === 'lucas' && p.state === 'hurt' ? 'limp' : 'up', t: 0, solo: 0, trick: 0, next: 1.5, way: null, held: 0 }); p.rot = SIDE[n] === team ? Math.PI : 0; }
+    const blue = team === 'blue', at = { adrien: blue ? [0, 24] : [1, 15], ouou: blue ? [-7, 21] : [-5, 13], stephane: blue ? [8, 21] : [6, 12], olivier: blue ? [1, 14.5] : [0, 25], jerome: blue ? [3, 18.5] : [7, 21], pat: [-12, 17] };
+    for (const n of ALL) { const p = this[n]; Object.assign(p, { x: at[n][0], z: at[n][1], speed: 0, cool: 0, state: n === 'pat' && p.state === 'hurt' ? 'limp' : 'up', t: 0, solo: 0, trick: 0, next: 1.5, way: null, held: 0 }); p.rot = SIDE[n] === team ? Math.PI : 0; }
     this.mathieu.x = 0; this.press = 0; this.target = null; this.block = null; const o = this[blue ? 'adrien' : 'olivier']; Object.assign(this.ball, { x: o.x, y: BALL, z: o.z - 0.55, vx: 0, vy: 0, vz: 0, owner: o.name }); this.side = team; this.clear = true; this.cut = true; o.limit = 5 + this.R() * 3;
   }
 
@@ -36,7 +36,7 @@ export class Match {
   update(dt, input) {
     if (!this.active) return; dt = Math.min(dt, 0.05); this.t += dt; this.elapsed += dt;
     for (const n of ALL) { const p = this[n]; p.t += dt; p.cool = Math.max(0, p.cool - dt); }
-    this.keeper(dt); this.player(dt, input); this.adriens(dt); this.ouous(dt); this.stephans(dt); this.jeromes(dt); this.lucass(dt); this.apart(); this[this.phase](dt); this.pressing(dt);
+    this.keeper(dt); this.player(dt, input); this.adriens(dt); this.ouous(dt); this.stephanes(dt); this.jeromes(dt); this.pats(dt); this.apart(); this[this.phase](dt); this.pressing(dt);
     // Out of the penalty area with the ball: now they may shoot
     if (!this.clear && this.phase === 'play' && this.ball.owner && !inside(this.ball)) { this.clear = true; this.emit('out', { side: this.side }); }
   }
@@ -59,7 +59,7 @@ export class Match {
     const team = SIDE[p.name], b = this.ball; b.owner = p.name; b.vx = b.vy = b.vz = 0; p.held = 0; this.press = 0; this.wanted = null;
     if (team !== this.side) { this.side = team; this.clear = !inside(b); this.emit('turnover', { side: team, by: p.name, clear: this.clear }); }
     if (p === this.adrien) { p.solo = 0; p.limit = 5 + this.R() * 4; p.next = 0.9; p.way = null; }
-    if (p === this.lucas) { p.state = 'hurt'; p.t = 0; b.owner = null; const a = this.R() * 6.28; b.vx = Math.cos(a) * 3; b.vz = Math.sin(a) * 3; p.cool = 9; this.emit('hurt'); }
+    if (p === this.pat) { p.state = 'hurt'; p.t = 0; b.owner = null; const a = this.R() * 6.28; b.vx = Math.cos(a) * 3; b.vz = Math.sin(a) * 3; p.cool = 9; this.emit('hurt'); }
     if (p === this.jerome) { p.wrong = this.R() < 0.45; this.emit(p.wrong ? 'wrong' : 'jerome'); }
   }
   loose(x, z, v) { const b = this.ball; if (b.owner) this[b.owner].cool = 0.5; b.owner = null; const L = Math.hypot(x - b.x, z - b.z) || 1; b.vx = (x - b.x) / L * v; b.vz = (z - b.z) / L * v; b.vy = 0; }
@@ -85,7 +85,7 @@ export class Match {
       else if (o.state === 'up' && !(b.owner && SIDE[b.owner] === 'pink')) { o.state = 'slide'; o.t = 0; if (dist(o, b) < 5) o.rot = Math.atan2(b.x + b.vx * 0.2 - o.x, b.z + b.vz * 0.2 - o.z); this.emit('slide'); }
     }
     if (input.pass) {
-      if (mine) { const to = ['jerome', 'lucas'].map((n) => this[n]).filter((p) => p.state === 'up'); if (to.length) this.pass(o, to.sort((p, q) => this.fit(q, mx, mz) - this.fit(p, mx, mz))[0]); }
+      if (mine) { const to = ['jerome', 'pat'].map((n) => this[n]).filter((p) => p.state === 'up'); if (to.length) this.pass(o, to.sort((p, q) => this.fit(q, mx, mz) - this.fit(p, mx, mz))[0]); }
       else if (b.owner === 'jerome') this.pass(this.jerome, o);
     }
   }
@@ -119,14 +119,14 @@ export class Match {
     }
     this.defend(u, 3.8, dt);
   }
-  stephans(dt) {
-    const s = this.stephan, b = this.ball; if (this.down(s)) return;
-    if (b.owner === 'stephan') { s.held += dt; this.run(s, s.x * 0.95, 19.5, 4.4, dt); this.carry(s, dt); if (this.phase === 'play' && this.clear && s.held > 0.8 && this.ouou.state === 'up' && !this.ouou.cool) this.pass(s, this.ouou); return; }
+  stephanes(dt) {
+    const s = this.stephane, b = this.ball; if (this.down(s)) return;
+    if (b.owner === 'stephane') { s.held += dt; this.run(s, s.x * 0.95, 19.5, 4.4, dt); this.carry(s, dt); if (this.phase === 'play' && this.clear && s.held > 0.8 && this.ouou.state === 'up' && !this.ouou.cool) this.pass(s, this.ouou); return; }
     if (b.owner && SIDE[b.owner] === 'blue') { this.run(s, this[b.owner].x > 0 ? -9 : 9, 18.5, 3.6, dt); return; } this.defend(s, 4.5, dt);
   }
   /** The nearest one goes for the ball, the others get between it and the goal. */
   defend(p, v, dt) {
-    const b = this.ball; if (this.phase === 'caught' || this.phase === 'throw' || this.phase === 'wide') { if (this.receiver === p.name && this.phase === 'throw') return this.run(p, this.path.x1, this.path.z1, v, dt); return this.run(p, { adrien: 1, stephan: 6, ouou: -6 }[p.name], 13, v * 0.7, dt); }
+    const b = this.ball; if (this.phase === 'caught' || this.phase === 'throw' || this.phase === 'wide') { if (this.receiver === p.name && this.phase === 'throw') return this.run(p, this.path.x1, this.path.z1, v, dt); return this.run(p, { adrien: 1, stephane: 6, ouou: -6 }[p.name], 13, v * 0.7, dt); }
     if (this.phase === 'goal' || this.phase === 'shot') return this.run(p, p.x, p.z, 0, dt); if (this.wanted === p.name) return this.chase(p, v, dt);
     if (this.nearest(BLUES) === p) return b.owner ? this.run(p, b.x, b.z, v, dt) : this.chase(p, v, dt);
     const L = Math.hypot(b.x, b.z) || 1, back = BLUES.indexOf(p.name) === 0 ? 0.62 : 0.42, off = BLUES.indexOf(p.name) === 1 ? 1.1 : -1.1; this.run(p, b.x * back + off * b.z / L, Math.max(3.5, b.z * back), v, dt);
@@ -152,16 +152,16 @@ export class Match {
     if (this.wanted === 'jerome' || (!b.owner && dist(j, b) < dist(o, b) && this.wanted !== 'olivier')) return this.chase(j, 5, dt);
     if (b.owner === 'olivier') return this.run(j, clamp(o.x + (o.x > 4 ? -7 : 7), -16, 16), clamp(o.z + 1, 9, 21), 4.2, dt); this.run(j, b.x * 0.6 + 2, Math.min(17, b.z + 2), 3.6, dt);
   }
-  lucass(dt) {
-    const l = this.lucas, o = this.olivier; if (l.state === 'hurt') { l.speed = 0; if (l.t > 6) { l.state = 'limp'; l.t = 0; } return; } if (l.state === 'limp' && l.t > 6) l.state = 'up';
-    if (this.wanted === 'lucas') return this.chase(l, 4.5, dt); this.run(l, o.x > -2 ? -12 : 13, this.ball.owner === 'olivier' ? clamp(o.z - 1, 10, 20) : 17, 3.2, dt);
+  pats(dt) {
+    const l = this.pat, o = this.olivier; if (l.state === 'hurt') { l.speed = 0; if (l.t > 6) { l.state = 'limp'; l.t = 0; } return; } if (l.state === 'limp' && l.t > 6) l.state = 'up';
+    if (this.wanted === 'pat') return this.chase(l, 4.5, dt); this.run(l, o.x > -2 ? -12 : 13, this.ball.owner === 'olivier' ? clamp(o.z - 1, 10, 20) : 17, 3.2, dt);
   }
 
   // ---------- The ball ----------
   play(dt) {
     const b = this.ball; if (b.owner) return; const v = Math.hypot(b.vx, b.vz), k = v > 0 ? Math.max(0, v - 4 * dt) / v : 0; b.vx *= k; b.vz *= k; b.vy -= 9.8 * dt; b.x += b.vx * dt; b.z += b.vz * dt; b.y += b.vy * dt; if (b.y < BALL) { b.y = BALL; b.vy *= -0.45; }
     if (Math.abs(b.x) > 23) { b.x = Math.sign(b.x) * 23; b.vx *= -0.4; } if (b.z > 38) { b.z = 38; b.vz *= -0.4; } if (b.z < 1.6) { b.z = 1.6; b.vz = Math.abs(b.vz) * 0.4; }
-    if (b.y > 0.9) return; const p = ALL.map((n) => this[n]).filter((q) => !q.cool && (q.state === 'up' || (q === this.lucas && q.state === 'limp' && q.t > 3)) && dist(q, b) < (this.wanted === q.name ? 1.1 : 0.75)).sort((p, q) => dist(p, b) - dist(q, b))[0]; if (p) this.gain(p);
+    if (b.y > 0.9) return; const p = ALL.map((n) => this[n]).filter((q) => !q.cool && (q.state === 'up' || (q === this.pat && q.state === 'limp' && q.t > 3)) && dist(q, b) < (this.wanted === q.name ? 1.1 : 0.75)).sort((p, q) => dist(p, b) - dist(q, b))[0]; if (p) this.gain(p);
   }
   /** A shot. aim: -1 left, 0 middle, 1 right. */
   strike(p, aim) {
@@ -205,7 +205,7 @@ export class Match {
   /** After a save or a miss, Mathieu throws the ball to the team that did not shoot. */
   caught() {
     if (this.t < 1.2 || this.mathieu.state !== 'up') return; const b = this.ball; let to = this.olivier;
-    if (this.toTeam === 'blue') { const l = [this.adrien, this.adrien, this.adrien, this.stephan, this.ouou].filter((p) => p.state === 'up'); to = l[Math.floor(this.R() * l.length)] || this.adrien; }
+    if (this.toTeam === 'blue') { const l = [this.adrien, this.adrien, this.adrien, this.stephane, this.ouou].filter((p) => p.state === 'up'); to = l[Math.floor(this.R() * l.length)] || this.adrien; }
     const s = Math.sin(to.rot) * to.speed * 0.6, c = Math.cos(to.rot) * to.speed * 0.6; this.receiver = to.name; b.owner = null; b.y = 1.6; this.path = { x0: b.x, y0: 1.6, z0: b.z, x1: clamp(to.x + s, -22, 22), y1: BALL, z1: clamp(to.z + c, 5, 30), T: 1, top: 1.6 }; this.toss = 0.5; this.go('throw'); this.emit('throw', { to: to.name });
   }
   throw() {

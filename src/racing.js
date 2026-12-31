@@ -61,9 +61,9 @@ export class RaceView {
     const by = {}; track.scenery().forEach((it, i) => { if (assets.models[it.type] && !(phone && i % 2)) (by[it.type] ||= []).push(it); });
     this.props = Object.entries(by).map(([k, l]) => new Props(k, assets.models[k], l, G, H)); this.bias = { high: 1, low: 1.5, phone: 1.7 }[quality];
     // Cars and drivers
-    this.mine = new Car(assets.rally, { base: '#0b3a8f', light: '#ece9df', accent: '#e8a317', number: '7', name: 'OLIVIER', second: 'SUZIE' }, phone); this.theirs = new Car(assets.rally, { base: '#b01212', light: '#ece9df', accent: '#17171a', number: '13', name: 'STEPHAN', second: 'OUOU' }, phone); G.add(this.mine.root, this.theirs.root);
-    this.stephan = new Character(assets.characters.olivier, { shirt: '#ece7da', legs: '#ece7da', girth: 0.2 }); this.theirs.body.add(this.stephan.root);
-    this.stephan.root.traverse((m) => { if (m.isMesh && /body/.test(m.material.name)) { m.material = m.material.clone(); m.material.map = null; m.material.color.set('#e4dfd0'); m.material.roughnessMap = null; m.material.roughness = 0.85; } });
+    this.mine = new Car(assets.rally, { base: '#0b3a8f', light: '#ece9df', accent: '#e8a317', number: '7', name: 'OLIVIER', second: 'SUZIE' }, phone); this.theirs = new Car(assets.rally, { base: '#b01212', light: '#ece9df', accent: '#17171a', number: '13', name: 'STEPHANE', second: 'OUOU' }, phone); G.add(this.mine.root, this.theirs.root);
+    this.stephane = new Character(assets.characters.olivier, { shirt: '#ece7da', legs: '#ece7da', girth: 0.2 }); this.theirs.body.add(this.stephane.root);
+    this.stephane.root.traverse((m) => { if (m.isMesh && /body/.test(m.material.name)) { m.material = m.material.clone(); m.material.map = null; m.material.color.set('#e4dfd0'); m.material.roughnessMap = null; m.material.roughness = 0.85; } });
     this.helmet = helmet('#e7b416', '#a3130f'); this.theirs.body.add(this.helmet);
     this.dust = new Stink(G, phone ? 14 : 34, [176, 154, 120], 4.5); this.cam = { yaw: null, back: 6.4 }; this.eye = new THREE.Vector3(); this.look = new THREE.Vector3();
     this.stunts = new Stunts(track, (x, z) => this.level(x, z), assets.models.croissant.lods[0], G); this.stunts.attach(this.theirs.body);
@@ -101,8 +101,8 @@ export class RaceView {
     }
     this.dust.update(dt, null);
     this.stunts.update(dt, now, race, this.mine.body.localToWorld(B.set(0.8, 1.2, 0.2)).clone(), this.theirs.body);
-    this.sit(this.stephan, this.theirs, 0.35, 'drive', dt, now);
-    const head = this.stephan.root.getObjectByName('Bip01_Head'); if (head) { head.updateWorldMatrix(true, false); this.helmet.position.copy(this.theirs.body.worldToLocal(A.setFromMatrixPosition(head.matrixWorld))); this.helmet.position.y += 0.085; this.helmet.position.z += 0.02; this.helmet.rotation.y = race.phase === 'drive' && Math.abs(race.gap) < 7 ? (race.me.d < race.them.d ? 0.7 : -0.7) : 0; }
+    this.sit(this.stephane, this.theirs, 0.35, 'drive', dt, now);
+    const head = this.stephane.root.getObjectByName('Bip01_Head'); if (head) { head.updateWorldMatrix(true, false); this.helmet.position.copy(this.theirs.body.worldToLocal(A.setFromMatrixPosition(head.matrixWorld))); this.helmet.position.y += 0.085; this.helmet.position.z += 0.02; this.helmet.rotation.y = race.phase === 'drive' && Math.abs(race.gap) < 7 ? (race.me.d < race.them.d ? 0.7 : -0.7) : 0; }
     const o = race.olivier, u = race.ouou;
     if (u.seat === 'car') this.sit(ouou, this.theirs, -0.35, 'wave', dt, now);
     else this.stand(ouou, u, dt, now, () => (party ? ouou.play('laugh') : ouou.gait(u.speed, { still: 'nervous', walk: ['walk', 1.4], jog: ['tired', 2.6], sprint: ['funny', 4] })));

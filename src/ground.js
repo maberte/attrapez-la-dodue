@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const NOISE = 'float hq(vec2 p){ return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5); } float nq(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hq(i),hq(i+vec2(1.,0.)),f.x),mix(hq(i+vec2(0.,1.)),hq(i+1.),f.x),f.y); } float fq(vec2 p){ return nq(p)*.5+nq(p*2.1+3.)*.3+nq(p*4.3+9.)*.2; }';
 /** Ground from one or two scanned textures, laid out in metres. b shows through in patches; size: metres per tile. */
-export function soil(T, a, b, { tint = '#ffffff', tintB = '#ffffff', size = 3, mix = 0.5, flat = 0 }) {
+export function soil(T, a, b, { tint = '#ffffff', tintB = '#ffffff', size = 3, mix = 0.5, flat = 0, plough = 0 }) {
   const A = T[a + '_diff'], B = T[b + '_diff'] || A; if (!A) return new THREE.MeshStandardMaterial({ color: tint, roughness: 0.95 });
   const m = new THREE.MeshStandardMaterial({ map: A, normalMap: T[a + '_nor'] || null, roughness: 0.96, envMapIntensity: 0.55 });
   m.onBeforeCompile = (s) => {
@@ -13,9 +13,9 @@ export function soil(T, a, b, { tint = '#ffffff', tintB = '#ffffff', size = 3, m
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vG;').replace('#include <uv_vertex>', `#include <uv_vertex>\nvG = (modelMatrix*vec4(position,1.)).xz; vMapUv = vG/${size.toFixed(2)};\n#ifdef USE_NORMALMAP\nvNormalMapUv = vMapUv;\n#endif`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vG; uniform sampler2D tB; uniform vec3 cA, cB; uniform float uM, uFlat; ${NOISE}`)
       .replace('#include <map_fragment>', `{ vec3 a = texture2D(map, vMapUv).rgb*.6 + texture2D(map, vMapUv.yx*.37+.2).rgb*.4, b = texture2D(tB, vMapUv*.8+.4).rgb; float g = fq(vG*.23)*.65 + fq(vG*1.7)*.35, k = smoothstep(uM-.09, uM+.09, g);
-        a = mix(a, vec3(dot(a,vec3(.33))), uFlat); vec3 c = mix(b*cB, a*cA, k); diffuseColor.rgb *= c*(.78+.44*fq(vG*.09+4.)); }`);
+        a = mix(a, vec3(dot(a,vec3(.33))), uFlat); vec3 c = mix(b*cB, a*cA, k); ${plough ? 'float fl = length(vViewPosition), ro = sin(vG.x*7.4 + fq(vG*.3)*3.); c *= mix(.72+.42*smoothstep(-.7,.8,ro), .95, smoothstep(30.,110.,fl)) * (.82+.3*fq(vec2(vG.x*.9, vG.y*.035)));' : ''} diffuseColor.rgb *= c*(.78+.44*fq(vG*.09+4.)); }`);
   };
-  m.customProgramCacheKey = () => 'soil' + size; return m;
+  m.customProgramCacheKey = () => 'soil' + size + plough; return m;
 }
 
 /** A picture of the scanned shrubs, side by side, taken once: real leaves for the crowns of all the trees. */
@@ -34,26 +34,33 @@ export function foliage(renderer, models, names, S, copies = 1) { // copies: the
 /** Dense trees and bushes: crowns of cards with the scanned foliage on them, lit as if the crown were solid. list: {kind, x, z, h, tone} */
 export function leafy(list, G, R, phone, map) {
   const leaf = new THREE.MeshStandardMaterial({ map, alphaTest: phone ? 0.35 : 0.5, side: THREE.DoubleSide, vertexColors: true, roughness: 0.78, envMapIntensity: 0.6 }), bark = new THREE.MeshStandardMaterial({ color: '#5a4a3c', roughness: 0.95 });
-  leaf.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);'); };
+  const inner = new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: 0.4 }); // the middle of a crown: dappled dark leaves, never a smooth ball
+  inner.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vQ;').replace('#include <project_vertex>', '#include <project_vertex>\nvQ = (modelMatrix*instanceMatrix*vec4(position,1.)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vQ; ${NOISE}`).replace('#include <color_fragment>', 'float lq = fq(vec2(vQ.x+vQ.z*.7, vQ.y*1.3-vQ.z*.5)*9.), lw = fq(vec2(vQ.x-vQ.z, vQ.y)*2.1); diffuseColor.rgb = mix(vec3(.004,.008,.002), vec3(.075,.12,.03), smoothstep(.38,.72,lq))*(.45+.9*lw);');
+  };
+  leaf.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);').replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularF90 = .12;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb*vec3(.13,.16,.06);'); }; // no white gleam on the rim, and some light through the leaves
   // Crowns are 1 m high from the ground to the top: [x, y, z, radius, height]
   const KIND = {
     round: [[0, 0.64, 0, 0.3, 0.27], [0.2, 0.55, 0.08, 0.2, 0.18], [-0.19, 0.58, 0.1, 0.21, 0.19], [0.02, 0.5, -0.21, 0.2, 0.17], [0.08, 0.82, -0.04, 0.18, 0.15], [-0.12, 0.76, -0.08, 0.17, 0.14]],
     low: [[0, 0.62, 0, 0.42, 0.3], [0.28, 0.52, 0.1, 0.26, 0.2], [-0.28, 0.55, 0.05, 0.27, 0.22], [0.05, 0.5, -0.28, 0.26, 0.2]],
     cedar: [[0, 0.17, 0, 0.29, 0.13], [0.06, 0.33, 0.02, 0.25, 0.13], [-0.03, 0.49, 0, 0.21, 0.13], [0.02, 0.65, 0, 0.16, 0.13], [0, 0.79, 0, 0.1, 0.12], [0, 0.91, 0, 0.05, 0.1]],
+    far: [[0, 0.5, 0, 0.36, 0.42], [0.2, 0.42, 0.1, 0.27, 0.3], [-0.2, 0.45, -0.08, 0.27, 0.32]],
+    dense: [[0, 0.5, 0, 0.36, 0.44], [0.24, 0.4, 0.12, 0.28, 0.34], [-0.24, 0.42, 0.06, 0.28, 0.36], [0.04, 0.36, -0.25, 0.28, 0.32], [0.06, 0.74, -0.05, 0.24, 0.22]],
     bush: [[0, 0.45, 0, 0.55, 0.5], [0.4, 0.4, 0.1, 0.4, 0.42], [-0.38, 0.38, -0.1, 0.42, 0.42]],
   };
-  const TONE = { round: ['#ffffff', '#e9f0cf', '#fff0b4', '#ffe08a', '#d9e8c8'], low: ['#f4f7dc', '#e2ecc4', '#fff2bd', '#cfe0b8'], cedar: ['#8fb0a0', '#a3bfae', '#86a58e'], bush: ['#f0f5d6', '#dbe8c0', '#fff3b8', '#c8dcae'], gold: ['#ffd35a', '#ffc94a'] };
+  const TONE = { round: ['#ffffff', '#e9f0cf', '#fff0b4', '#ffe08a', '#d9e8c8'], low: ['#f4f7dc', '#e2ecc4', '#fff2bd', '#cfe0b8'], cedar: ['#8fb0a0', '#a3bfae', '#86a58e'], bush: ['#f0f5d6', '#dbe8c0', '#fff3b8', '#c8dcae'], gold: ['#ffd35a', '#ffc94a'], plum: ['#8a4a58', '#7c4250'], far: ['#eef4d8', '#dfeac6', '#fff0b8', '#cfe0bc'], dense: ['#eef5dc', '#dbe8c4', '#fff2c0'] };
   for (const [kind, balls] of Object.entries(KIND)) for (let v = 0; v < (phone ? 1 : 3); v++) {
-    const mine = list.filter((t, i) => t.kind === kind && (phone || i % 3 === v)); if (!mine.length) continue; const P = [], N = [], U = [], C = [], ix = [], total = balls.reduce((s, b) => s + b[3] * b[4], 0), n = kind === 'bush' ? (phone ? 34 : 110) : (phone ? 90 : 300), size = { bush: 0.62, low: 0.34, round: 0.27, cedar: 0.23 }[kind] * (phone ? 1.45 : 1);
+    const mine = list.filter((t, i) => t.kind === kind && (phone || i % 3 === v)); if (!mine.length) continue; const P = [], N = [], U = [], C = [], ix = [], total = balls.reduce((s, b) => s + b[3] * b[4], 0), n = kind === 'far' ? (phone ? 30 : 80) : kind === 'bush' ? (phone ? 34 : 110) : (phone ? 90 : 300), size = { bush: 0.62, low: 0.34, round: 0.27, cedar: 0.23, dense: 0.32, far: 0.42 }[kind] * (phone ? 1.45 : 1);
     for (const [bx, by, bz, r, h] of balls) for (let i = 0, m = Math.round(n * r * h / total); i < m; i++) {
       const y = 1 - 2 * (i + 0.5) / m, a = i * 2.39996 + v * 2 + R(), q = Math.sqrt(1 - y * y), d = [Math.cos(a) * q, y, Math.sin(a) * q], k = 0.74 + R() * 0.3, p = [bx + d[0] * r * k, Math.max(0.05, by + d[1] * h * k), bz + d[2] * r * k], t = new THREE.Vector3(R() - 0.5, R() - 0.5, R() - 0.5).addScaledVector(new THREE.Vector3(...d), 0.9).normalize(), u = new THREE.Vector3(0, 1, 0).cross(t).normalize(), w = t.clone().cross(u), turn = R() * 6.3, cu = u.clone().multiplyScalar(Math.cos(turn)).addScaledVector(w, Math.sin(turn)), cw = w.clone().multiplyScalar(Math.cos(turn)).addScaledVector(u, -Math.sin(turn)), s = size * (0.75 + R() * 0.5), o = P.length / 3, cell = R() < 0.5 ? 0 : 0.5;
       const shade = (0.4 + 0.6 * Math.min(1, Math.max(0, (p[1] - (kind === 'bush' || kind === 'cedar' ? 0 : 0.3)) * 1.7))) * (0.9 + R() * 0.2) * (k < 0.84 ? 0.62 : 1), nn = new THREE.Vector3(p[0], (p[1] - 0.5) * 0.9 + 0.25, p[2]).normalize().lerp(new THREE.Vector3(...d), 0.55).addScaledVector(t, 0.35).normalize();
       for (const [e, f] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(p[0] + (cu.x * e + cw.x * f) * s / 2, p[1] + (cu.y * e + cw.y * f) * s / 2, p[2] + (cu.z * e + cw.z * f) * s / 2); N.push(nn.x, nn.y, nn.z); U.push(cell + (e + 1) / 4, (f + 1) / 2); C.push(shade, shade, shade); } ix.push(o, o + 1, o + 2, o, o + 2, o + 3);
     }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); geo.setIndex(ix);
-    const core0 = phone ? 0.62 : 0.72, core = mergeGeometries(balls.map(([x, y, z, r, h]) => new THREE.IcosahedronGeometry(1, 2).scale(r * core0, h * core0, r * core0).translate(x, y, z))), crown = new THREE.InstancedMesh(geo, leaf, mine.length), heart = new THREE.InstancedMesh(core, new THREE.MeshStandardMaterial({ color: phone ? '#26351a' : '#141d0c', roughness: 1, envMapIntensity: 0.25 }), mine.length), trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.016, 0.03, 0.55, 9).translate(0, 0.27, 0), bark, mine.length), o = new THREE.Object3D();
+    const core0 = phone ? 0.62 : 0.72, core = mergeGeometries(balls.map(([x, y, z, r, h]) => new THREE.IcosahedronGeometry(1, kind === 'far' || phone ? 1 : 2).scale(r * core0, h * core0, r * core0).translate(x, y, z))), crown = new THREE.InstancedMesh(geo, leaf, mine.length), heart = new THREE.InstancedMesh(core, inner, mine.length), trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.016, 0.03, 0.55, 9).translate(0, 0.27, 0), bark, mine.length), o = new THREE.Object3D();
     mine.forEach((t, i) => { const w = t.h * (0.9 + R() * 0.25), tones = TONE[t.tone] || TONE[kind]; o.position.set(t.x, -0.1, t.z); o.rotation.y = R() * 6.3; o.scale.set(w, t.h, w); o.updateMatrix(); for (const m of [crown, heart, trunk]) m.setMatrixAt(i, o.matrix); crown.setColorAt(i, new THREE.Color(tones[Math.floor(R() * tones.length)]).multiplyScalar(1.7 + R() * 0.45)); });
-    for (const m of [crown, heart, trunk]) { m.castShadow = m !== heart; m.receiveShadow = m === trunk; m.frustumCulled = false; if (m !== trunk || kind !== 'bush') G.add(m); }
+    for (const m of [crown, heart, trunk]) { m.castShadow = m !== heart && kind !== 'far'; m.receiveShadow = m === trunk; m.frustumCulled = false; if (m !== trunk || kind !== 'bush') G.add(m); }
   }
 }
 

@@ -111,7 +111,7 @@ for (const [who, file, m] of [['olivier', 'Male_Adult_08.fbx', 'm014'], ['ouou',
       for (const [n, [kit, hair]] of Object.entries(TEAM).reverse()) {
         for (const p of ['head', 'body']) for (const [k, d] of Object.entries(raw(look[p]))) keep[p][k].copy(d);
         await S.kitHead(raw(look.head), hair); await S.kitBody(raw(look.body), kit);
-        if (n !== 'adrien') for (const p of n === 'lucas' || n === 'stephan' ? ['body'] : ['head', 'body']) await sharp(look[p].color.d, { raw: { width: 2048, height: 2048, channels: 3 } }).resize(LITE ? 512 : 1024).webp({ quality: 86 }).toFile(`${OUT}${n}_${p}.webp`);
+        if (n !== 'adrien') for (const p of n === 'pat' || n === 'stephane' ? ['body'] : ['head', 'body']) await sharp(look[p].color.d, { raw: { width: 2048, height: 2048, channels: 3 } }).resize(LITE ? 512 : 1024).webp({ quality: 86 }).toFile(`${OUT}${n}_${p}.webp`);
       }
     }
     const [beard, scalp] = LOOKS[who] ? await LOOKS[who][0](raw(look.head)) : []; if (LOOKS[who]) await LOOKS[who][1](raw(look.body));

@@ -23,7 +23,7 @@ function sides({ base, light, accent, number, name, second }) {
       poly(accent, [[2.05, 0.62], [2.05, 0.675], [0.4, 0.545], [-0.71, 0.665], [-1.42, 1.5], [-1.5, 1.5], [-0.75, 0.62], [0.4, 0.5]]);
       poly(accent, [[-0.98, 0.64], [-1.06, 0.64], [-1.78, 1.5], [-1.7, 1.5]]);
       plate(g, X(0.24), Y(0.69), 0.43 * PX, number);
-      write(g, name, X(-0.68), Y(0.845), 0.1 * PX, light, { slant: -0.2, max: 0.6 * PX }); write(g, second, X(-0.68), Y(0.755), 0.062 * PX, light, { slant: -0.2, max: 0.5 * PX });
+      write(g, name, X(-0.68), Y(0.845), 0.1 * PX, light, { slant: -0.2, max: (name.length > 7 ? 0.42 : 0.6) * PX }); write(g, second, X(-0.68), Y(0.755), 0.062 * PX, light, { slant: -0.2, max: 0.5 * PX });
       write(g, 'CROISSANT', X(1.2), Y(0.755), 0.075 * PX, light, { slant: -0.25, max: 0.52 * PX });
       write(g, 'LA DODUE', X(-1.62), Y(0.83), 0.085 * PX, base, { slant: -0.25, max: 0.5 * PX }); write(g, second, X(-1.86), Y(0.6), 0.07 * PX, accent, { slant: -0.25 }); write(g, 'BOULANGERIE', X(0.1), Y(0.4), 0.062 * PX, base, { slant: -0.2, max: 0.7 * PX });
       g.restore();

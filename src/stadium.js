@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from './layout.js';
 import { GOAL } from './match.js';
+import { GATE } from './walk.js';
+import { beyond } from './beyond.js';
 import { fence, foliage, leafy, parked, roofing, soil } from './ground.js';
 
 export const PITCH = { half: 33, long: 100 };
@@ -91,9 +93,9 @@ export function buildStadium(G, assets, quality) {
   const pale = tar;
   const earth = (color, rep, map = pale) => { const t = map?.clone(); if (t) { t.repeat.set(...rep); t.needsUpdate = true; } return new THREE.MeshStandardMaterial({ map: t || null, color: new THREE.Color(color).multiplyScalar(1), roughness: 0.95, envMapIntensity: 0.5 }); };
   // Ground: grass that dries out in patches, a pale earth path, tarmac and cobbles
-  const T = assets.textures || {}, meadow = soil(T, 'grass', 'dirt', { tint: '#c8d08c', tintB: '#d8c4a0', size: 3.2, mix: 0.36 }), verge = soil(T, 'grass', 'dirt', { tint: '#d2d890', tintB: '#efd8b6', size: 2.6, mix: 0.4 }), clay = soil(T, 'dirt', 'grass', { tint: '#fff0dc', tintB: '#cfc89a', size: 2.8, mix: 0.24, flat: 0.55 }), field = soil(T, 'dirt', 'dirt', { tint: '#cfa988', tintB: '#b08a6c', size: 5, mix: 0.45 });
+  const T = assets.textures || {}, meadow = soil(T, 'grass', 'dirt', { tint: '#c8d08c', tintB: '#d8c4a0', size: 3.2, mix: 0.36 }), verge = soil(T, 'grass', 'dirt', { tint: '#d2d890', tintB: '#efd8b6', size: 2.6, mix: 0.4 }), clay = soil(T, 'dirt', 'grass', { tint: '#fff0dc', tintB: '#cfc89a', size: 2.8, mix: 0.24, flat: 0.55 });
   const cobble = (() => { const [c, g] = canvas(512, 512); g.fillStyle = '#6b6258'; g.fillRect(0, 0, 512, 512); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const v = 0.75 + R() * 0.4, w = 27 + R() * 3; g.fillStyle = `rgb(${168 * v | 0},${152 * v | 0},${136 * v | 0})`; g.beginPath(); g.roundRect(x * 32 + (y % 2) * 16 + 2, y * 32 + 2, w, 28, 7); g.fill(); if (y % 2 && x === 15) { g.beginPath(); g.roundRect(-14, y * 32 + 2, w, 28, 7); g.fill(); } } const t = texture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })();
-  lay(700, 700, meadow, 0, 60, -0.14); lay(170, 9, clay, 40, 109.5, -0.08); lay(6, 130, clay, 124, 45, -0.09); lay(9, 170, earth('#cbbba6', [16, 300], cobble), -52, 30, -0.09);
+  lay(1000, 1000, meadow, 0, 60, -0.14); lay(170, 9, clay, 40, 109.5, -0.08); lay(6, 130, clay, 124, 45, -0.09); lay(9, 170, earth('#cbbba6', [16, 300], cobble), -52, 30, -0.09);
   lay(8, 124, earth('#9c9a98', [3, 40], tar), 41, 48, -0.04); lay(7, 124, earth('#8d8c8c', [2, 40], tar), -40.5, 48, -0.04);
   lay(104, 5, verge, 0, -8.6, -0.06); lay(100, 8, clay, 0, -15, -0.065); lay(104, 52, earth('#b3a89c', [34, 17], tar), 2, -45.2, -0.08); lay(7, 52, earth('#e6d8c8', [14, 104], cobble), -8, -45.2, -0.055); lay(300, 9, earth('#6f6f72', [100, 3], tar), 0, -77, -0.07);
   const detail = fibres(R); const main = turf(74, 112, PITCH.half, PITCH.long, 6, phone ? 18 : 36, detail, R); main.position.set(0, 0, 50); G.add(main); const left = turf(76, 122, 31, PITCH.long, 8, phone ? 8 : 16, detail, R, true); left.position.set(83, 0, 53); G.add(left);
@@ -113,7 +115,7 @@ export function buildStadium(G, assets, quality) {
   P.box(1.6, 2.1, 2.4, WHITE, 39, 0, 50);
   for (const z of [30, 35, 66, 71]) P.box(0.6, 0.45, 1.6, '#b9b7b2', 40.5, 0, z);
   // Green wire fence all round the match pitch, higher behind the goals
-  fence(G, -36.9, -5.9, 36.9, -5.9, 3, phone); fence(G, -36.9, 105.9, 36.9, 105.9, 3, phone); fence(G, -36.9, -5.9, -36.9, 105.9, 1.25, phone); fence(G, 36.9, -5.9, 36.9, 42, 1.25, phone); fence(G, 36.9, 58, 36.9, 105.9, 1.25, phone);
+  fence(G, -36.9, -5.9, 36.9, -5.9, 3, phone); fence(G, -36.9, 105.9, 36.9, 105.9, 3, phone); fence(G, -36.9, -5.9, -36.9, GATE[0], 1.25, phone); fence(G, -36.9, GATE[1], -36.9, 105.9, 1.25, phone); fence(G, 36.9, -5.9, 36.9, 42, 1.25, phone); fence(G, 36.9, 58, 36.9, 105.9, 1.25, phone);
   for (let i = 0; i < 14; i++) P.box(2.5, 1.9 + R() * 0.1, 0.08, ['#5b5048', '#665a50', '#4f4640'][i % 3], 17 - i * 2.6, 0, 106.3);
   // The low building beside the pitch: brick, white rim, solar panels at its far end
   P.box(14, 3.7, 42, '#8a4a38', -60, 0, 72).box(15, 0.6, 43, '#d3d8df', -60, 3.7, 72).box(13.2, 0.1, 41, '#6f7074', -60, 4.28, 72); for (let z = 56; z < 90; z += 5) P.box(5, 0.5, 2.2, '#9a9b9c', -57.6, 4.3, z).box(3, 0.4, 2, '#8a8b8d', -63, 4.3, z + 2); for (let i = 0; i < 5; i++) P.add(new THREE.BoxGeometry(2.4, 0.08, 3).rotateX(-0.4), '#223a78', -65 + i * 2.6, 5, 91);
@@ -140,9 +142,8 @@ export function buildStadium(G, assets, quality) {
   for (const [z, way, full] of [[-24.6, 1, 0.45], [-33.6, 0, 0.88], [-39.8, 1, 0.92], [-49.2, 0, 0.9], [-55.4, 1, 0.9], [-65, 0, 0.92]]) for (let x = -46; x < 40; x += 2.62) { if (x > -13 && x < -3) continue; if (R() < full && (!phone || z > -50)) cars.push({ x: x + (R() - 0.5) * 0.25, z: z + (R() - 0.5) * 0.4, rot: (way ? Math.PI : 0) + (R() < 0.25 ? Math.PI : 0) + (R() - 0.5) * 0.05, kind: pick() }); P.box(0.09, 0.012, 4.8, '#d9d5cc', x + 1.31, -0.07, z); }
   parked(cars, G, R); for (const z of [-36.7, -52.3]) for (const [x, w] of [[-29.5, 33], [18.5, 43]]) { lay(w, 1.9, verge, x, z, 0.02); P.box(w, 0.16, 0.12, '#bdb5a8', x, -0.08, z - 1).box(w, 0.16, 0.12, '#bdb5a8', x, -0.08, z + 1); }
   for (const x of [-34, 24]) for (const z of [-20.4, -44.6]) { P.pole(0.06, 5, '#3b4146', x, z).box(0.5, 0.1, 0.24, '#3b4146', x + 0.2, 5, z); }
-  // Beyond the buildings a gravel area and a ploughed field
-  lay(62, 44, earth('#f0dcc0', [20, 14], tar), -156, 104, -0.07); lay(120, 90, field, 170, 30, -0.07);
-  G.add(P.mesh(), TILE.mesh('tile'), SEAM.mesh('seam'));
+  // Beyond the buildings a gravel area
+  lay(62, 44, earth('#f0dcc0', [20, 14], tar), -156, 104, -0.07);
   // Tennis
   const red = court('#4f8078', '#a83a4c'), blue = court('#3f8fc0', '#b04a56', '#4fa070'); for (const [x, z, m] of [[50, 138, red], [32, 138, red], [-14, 140, blue], [-82, 124, red], [-100, 124, red]]) { const o = lay(18, 36, m, x, z, -0.05); o.name = 'court'; }
   lay(28, 48, new THREE.MeshStandardMaterial({ color: '#41794a', roughness: 0.95 }), -88, 76, -0.05);
@@ -152,7 +153,7 @@ export function buildStadium(G, assets, quality) {
   // Trees: [x, z, height]
   const by = { treeA: [], treeB: [], shrubA: [], shrubB: [], shrubC: [] }, big2 = (x, z, h) => by[R() < 0.5 ? 'treeA' : 'treeB'].push([x, z, h]), bush = (x, z, h) => by[['shrubA', 'shrubB', 'shrubC'][Math.floor(R() * 3)]].push([x, z, h]);
   for (let x = 22; x > -48; x -= phone ? 7.5 : 5.4) big2(x + R() * 2, 116 + R() * 2, 7 + R() * 2.5); for (let x = 26; x < 118; x += phone ? 6 : 3.4) (R() < 0.22 ? big2(x, 118 + R() * 2, 6 + R() * 3) : bush(x, 116 + R() * 3, 2.4 + R() * 1.6));
-  by.low = []; by.gold = []; by.cedar = [[-57, 13, 14.5]];
+  by.low = []; by.gold = []; by.plum = []; by.farA = []; by.dense = []; by.cedar = [[-57, 13, 14.5]];
   for (const z of [-1, 4, 9, 15, 33, 38, 43, 48, 57, 66, 74, 84, 92, 97]) by.low.push([-45.5 + R(), z, 3.6 + R() * 1.2]);
   for (const [x, z, h] of [[-62, 46, 10], [-68, 44, 9], [-76, 48, 11], [-54, 104, 9], [-72, 112, 13], [-66, 118, 14], [-60, 125, 12], [-108, 60, 10], [-112, 74, 11]]) big2(x, z, h);
   for (let z = 52; z < 102; z += phone ? 5 : 2.4) bush(-71.5, z, 3.6); for (let z = 66; z < 124; z += phone ? 6 : 3) bush(-122, z, 3.2);
@@ -162,12 +163,13 @@ export function buildStadium(G, assets, quality) {
   // Dark conifers behind the clubhouse, on the right
   for (let i = 0; i < (phone ? 10 : 26); i++) by.cedar.push([45 + R() * 26, -27 - R() * 34, 9 + R() * 6]); for (let i = 0; i < (phone ? 5 : 12); i++) big2(60 + R() * 12, -6 - R() * 18, 7 + R() * 4); for (const [x, z] of [[39.5, -11.5], [40.6, -16.5]]) by.gold.push([x, z, 2.6]);
   for (let x = -84; x < 120; x += phone ? 11 : 6) (R() < 0.3 ? by.cedar.push([x, -72 - R() * 3, 9 + R() * 5]) : big2(x, -70.5 - R() * 3, 6 + R() * 4)); for (let i = 0; i < (phone ? 16 : 46); i++) big2(-150 + R() * 300, -84 - R() * 60, 7 + R() * 6);
-  for (let i = 0; i < (phone ? 16 : 40); i++) big2(-150 + i * (phone ? 18 : 7.4), 176 + R() * 16, 9 + R() * 6); for (let i = 0; i < (phone ? 8 : 18); i++) { big2(-128 - R() * 30, -20 + R() * 180, 9 + R() * 6); big2(140 + R() * 30, -20 + R() * 180, 9 + R() * 6); }
+  for (let i = 0; i < (phone ? 16 : 40); i++) big2(-150 + i * (phone ? 18 : 7.4), 176 + R() * 16, 9 + R() * 6); for (let i = 0; i < (phone ? 8 : 18); i++) big2(-128 - R() * 30, -20 + R() * 180, 9 + R() * 6);
+  const ring = beyond(G, { R, phone, T, soil, P, TILE, SEAM, house, by, WALL, CLAY, SHUT }); G.add(P.mesh(), TILE.mesh('tile'), SEAM.mesh('seam'));
   const all = Object.entries(by).flatMap(([k, l]) => l.map((t) => [k, ...t]));
-  const kind = (k) => (k === 'cedar' ? 'cedar' : k === 'low' ? 'low' : /tree/.test(k) ? 'round' : 'bush'), leaves = foliage(assets.renderer, assets.models, ['shrubA', 'shrubB'], phone ? 256 : 512, phone ? 9 : 1);
+  const kind = (k) => (k === 'cedar' ? 'cedar' : k === 'low' || k === 'dense' ? k : k === 'farA' ? 'far' : /tree|plum/.test(k) ? 'round' : 'bush'), leaves = foliage(assets.renderer, assets.models, ['shrubA', 'shrubB'], phone ? 256 : 512, phone ? 9 : 1);
   leafy(all.map(([k, x, z, h]) => ({ kind: kind(k), tone: k, x, z, h })), G, R, phone, leaves); for (const c of cars) all.push(['car', c.x, c.z, 5.2]);
   // Soft shade under the trees that are too far for real shadows
-  { const [c, g] = canvas(128, 128), q = g.createRadialGradient(64, 64, 0, 64, 64, 64); q.addColorStop(0, 'rgba(12,16,20,0.6)'); q.addColorStop(0.5, 'rgba(12,16,20,0.4)'); q.addColorStop(1, 'rgba(12,16,20,0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: texture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), all.length), o = new THREE.Object3D(); all.forEach(([, x, z, h], i) => { o.position.set(x, -0.02, z); o.scale.set(h * 0.85, 1, h * 0.85); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.frustumCulled = false; G.add(m); }
+  { const [c, g] = canvas(128, 128), q = g.createRadialGradient(64, 64, 0, 64, 64, 64); q.addColorStop(0, 'rgba(12,16,20,0.6)'); q.addColorStop(0.5, 'rgba(12,16,20,0.4)'); q.addColorStop(1, 'rgba(12,16,20,0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: texture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -20, polygonOffsetUnits: -20 }), all.length), o = new THREE.Object3D(); all.forEach(([, x, z, h], i) => { o.position.set(x, -0.02, z); o.scale.set(h * 0.85, 1, h * 0.85); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.frustumCulled = false; G.add(m); }
   // A summer sky with a few clouds
   const sky = new THREE.Mesh(new THREE.SphereGeometry(350, 48, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { gain: { value: phone ? 1.05 : 1.45 } }, vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
     fragmentShader: `varying vec3 d; uniform float gain; float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5); } float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y); }
@@ -175,5 +177,7 @@ export function buildStadium(G, assets, quality) {
     void main(){ vec3 v = normalize(d); float y = max(v.y,0.); vec3 c = mix(vec3(.66,.8,.95), vec3(.1,.3,.72), pow(y,.5)); vec2 p = v.xz/(y+.12)*1.1; float q = fbm(p+fbm(p*1.7)*.5), k = smoothstep(.52,.78,q)*smoothstep(.02,.2,v.y); c = mix(c, mix(vec3(.78,.82,.88), vec3(1.1,1.08,1.04), smoothstep(.5,.75,fbm(p+vec2(.12,.08))-q+.62)), k*.85); gl_FragColor = vec4(c*gain,1.); #include <tonemapping_fragment>
     #include <colorspace_fragment>
     }`.replace('1.); #include', '1.);\n#include') })); sky.renderOrder = -5; sky.frustumCulled = false; G.add(sky);
-  return { net, update(dt, cam) { net.update(dt); sky.position.set(cam.x, 0, cam.z); } };
+  // What stops somebody walking about: trunks, crowns that come down to the ground, bushes and cars
+  const solid = { ring: all.filter(([k]) => k !== 'car').map(([k, x, z, h]) => [x, z, kind(k) === 'round' ? 0.35 : kind(k) === 'low' || kind(k) === 'dense' ? 0.8 : kind(k) === 'cedar' ? h * 0.26 : h * 0.62, kind(k) !== 'bush' || h > 1.8]), box: cars.map((c) => [c.x - 0.95, c.z - 2.25, c.x + 0.95, c.z + 2.25, 1.45, 1]) };
+  return { net, solid, update(dt, cam) { net.update(dt); sky.position.set(cam.x, 0, cam.z); ring.position.set(cam.x, 0, cam.z); } };
 }

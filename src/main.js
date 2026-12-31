@@ -13,6 +13,8 @@ import { Race, SHOVES } from './race.js';
 import { RaceView } from './racing.js';
 import { Match, WIN, SIDE } from './match.js';
 import { PitchView } from './pitch.js';
+import { Walk, PEOPLE, SPOTS, level } from './walk.js';
+import { StrollView } from './stroll.js';
 import { sound } from './audio.js';
 import { T } from './text.js';
 
@@ -95,9 +97,9 @@ function setSky(hdr) {
 
 // ---------- Input ----------
 /** True while the player is in control, in the park or in the race. */
-const live = () => !paused && (inMatch ? match.active : racing ? race.active : game?.phase === 'play');
-/** The croissant and voice buttons do their own thing in the car: throw one at Stephan's window, and sound the horn. */
-const bait = () => { if (inMatch) { once.bait = true; return; } if (racing || game.pocket) once.bait = true; else toast(t().none); }, call = () => { if (inMatch) return; if (racing) once.horn = true; else shout(); };
+const live = () => !paused && (strolling ? walk.active : inMatch ? match.active : racing ? race.active : game?.phase === 'play');
+/** The croissant and voice buttons do their own thing in the car: throw one at Stephane's window, and sound the horn. */
+const bait = () => { if (inMatch || strolling) { once.bait = true; return; } if (racing || game.pocket) once.bait = true; else toast(t().none); }, call = () => { if (strolling) return voice(); if (inMatch) return; if (racing) once.horn = true; else shout(); };
 let held = false; // the big touch button is down
 const keys = new Set(), once = { lunge: false, bait: false, seek: false, horn: false };
 let yaw = 0, pitch = 0.16, ready = false;
@@ -170,7 +172,7 @@ function paint(progress = 1) {
   const L = t(), go = $('go');
   document.documentElement.lang = lang;
   const help = touch ? L.touchKeys : L.keys; // the last line is about the car: a pause shows only what this mission needs
-  $('keys').innerHTML = (screen === 'pause' && inMatch ? (touch ? L.matchTouch : L.matchKeys) : screen !== 'pause' ? help : racing ? help.slice(-1) : help.slice(0, -1)).map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('');
+  $('keys').innerHTML = (screen === 'pause' && strolling ? (touch ? L.walkTouch : L.walkKeys) : screen === 'pause' && inMatch ? (touch ? L.matchTouch : L.matchKeys) : screen !== 'pause' ? help : racing ? help.slice(-1) : help.slice(0, -1)).map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('');
   $('tDive').textContent = L.dive; $('tShout').setAttribute('aria-label', L.shout); $('tSeek').setAttribute('aria-label', L.seek); $('shout').textContent = L.shout; $('lang').textContent = L.lang; $('quality').textContent = L.quality[quality === LEVELS[1] ? 'high' : 'low']; $('sound').textContent = L.sound[sound.on ? 1 : 0];
   const h = $('card').querySelector('h1'); $('keys').hidden = !(screen === 'title' || screen === 'pause'); $('keys').style.display = $('keys').hidden ? 'none' : '';
   if (screen === 'title') {
@@ -180,29 +182,33 @@ function paint(progress = 1) {
   if (screen === 'pause') { h.textContent = L.pause; $('lead').textContent = ''; go.textContent = L.resume; }
   if (screen === 'park') { h.textContent = L.park[0]; go.textContent = L.toRace; $('lead').textContent = L.park[1](mmss(game.elapsed)) + L.best(mmss(Number(store.get(BEST[0], 0)))); }
   if (screen === 'won') { h.textContent = L.won[0]; go.textContent = L.toMatch; $('lead').textContent = L.won[1](mmss(race.elapsed)) + L.best(mmss(Number(store.get(BEST[1], 0)))); }
-  if (screen === 'matchWon') { h.textContent = L.matchWon[0]; go.textContent = L.rematch; $('lead').textContent = L.matchWon[1](mmss(match.elapsed), match.pink, match.blue) + L.best(mmss(Number(store.get(BEST[2], 0)))); }
+  if (screen === 'matchWon') { h.textContent = L.matchWon[0]; go.textContent = L.toWalk; $('lead').textContent = L.matchWon[1](mmss(match.elapsed), match.pink, match.blue) + L.best(mmss(Number(store.get(BEST[2], 0)))); }
   if (screen === 'matchLost') { [h.textContent, $('lead').textContent] = L.matchLost; go.textContent = L.rematch; }
   if (screen === 'escaped') { h.textContent = L.escaped[0]; $('lead').textContent = L.escaped[1]; go.textContent = L.retry; }
   if (screen === 'lost') { h.textContent = L.lost[0]; $('lead').textContent = L.lost[1]; go.textContent = L.again; }
-  go.disabled = !ready; go.hidden = $('menu').hidden = screen === 'title'; $('missions').hidden = screen !== 'title'; $('menu').textContent = L.menu;
+  if (screen === 'who') { h.textContent = L.whoTitle; $('lead').textContent = L.whoLead; $('who').replaceChildren(...PEOPLE.map((p) => { const b = document.createElement('button'), n = document.createElement('b'), s = document.createElement('span'); b.id = 'who-' + p; [n.textContent, s.textContent] = L.who[p]; b.append(n, s); b.onclick = () => { play(); startWalk(p); }; return b; })); }
+  $('who').hidden = screen !== 'who'; $('swap').hidden = screen !== 'pause' || !strolling; $('swap').textContent = L.swap;
+  go.disabled = !ready; go.hidden = screen === 'title' || screen === 'who'; $('menu').hidden = screen === 'title'; $('missions').hidden = screen !== 'title'; $('menu').textContent = L.menu;
 }
-const show = (s) => { screen = s; $('panel').hidden = false; paint(); $(s === 'title' ? 'm1' : 'go').focus(); };
+const show = (s) => { screen = s; $('panel').hidden = false; paint(); $(s === 'title' ? 'm1' : s === 'who' ? 'who-' + (strolling ? walk.who : 'olivier') : 'go').focus(); };
 const BEST = ['bestPark', 'bestRoad', 'bestMatch'];
 function record(i, s) { const b = Number(store.get(BEST[i], 0)); if (!b || s < b) store.set(BEST[i], s); }
 function pause() { paused = true; document.exitPointerLock?.(); show('pause'); }
 $('go').onclick = () => {
+  if (screen === 'matchWon') return show('who');
   play();
   if (screen === 'pause') { paused = false; return; }
-  if (screen === 'lost') startPark(); else if (screen === 'won' || screen.startsWith('match')) startMatch(); else startRace();
+  if (screen === 'lost') startPark(); else if (screen === 'won' || screen === 'matchLost') startMatch(); else startRace();
 };
 function play() { sound.init(); $('panel').hidden = true; $('hud').hidden = false; document.activeElement?.blur(); lock(); }
 $('m1').onclick = () => { play(); startPark(); };
 $('m2').onclick = () => { play(); startRace(); };
 $('m3').onclick = () => { play(); startMatch(); };
-$('menu').onclick = () => { setMatch(false); setRacing(false); $('say').classList.remove('on'); match.events.length = 0; after = 0; paused = false; keys.clear(); game.reset(); game.events.length = race.events.length = 0; $('hud').hidden = true; show('title'); };
+$('m4').onclick = $('swap').onclick = () => show('who');
+$('menu').onclick = () => { setWalk(false); setMatch(false); setRacing(false); $('say').classList.remove('on'); match.events.length = 0; after = 0; paused = false; keys.clear(); game.reset(); game.events.length = race.events.length = 0; $('hud').hidden = true; show('title'); };
 /** Mission 1: OuOu hides in the park. */
 function startPark() {
-  setMatch(false);
+  setWalk(false); setMatch(false);
   setRacing(false); after = sayT = ear = 0; $('fade').classList.remove('go');
   if (game.phase !== 'ready') game.reset();
   paused = false; yelling = 0; yaw = 0; pitch = 0.16; keys.clear(); game.start();
@@ -212,7 +218,7 @@ $('sound').onclick = () => { sound.set(!sound.on); store.set('sound', sound.on ?
 $('quality').onclick = () => { store.set('quality', quality === LEVELS[1] ? LEVELS[0] : LEVELS[1]); location.reload(); };
 
 // ---------- Game ----------
-let race, raceView, racing = false, park, match, pitchView, inMatch = false;
+let race, raceView, racing = false, park, match, pitchView, inMatch = false, walk, strollView, strolling = false;
 let game, world, olivier, ouou, pat, suzie, assets, outfit, stink;
 const wear = new Map(), spot = new THREE.Vector3();
 /** Draws the clothes OuOu has thrown, and takes them off him. */
@@ -324,7 +330,7 @@ function animate(dt, now) {
 
 const eye = new THREE.Vector3(), look = new THREE.Vector3(), cam = { d: 3.6 };
 function aim(dt, now, o = game.olivier, level = heightAt, party = game.phase === 'caught' || game.phase === 'won') {
-  if (screen === 'title' && !$('panel').hidden) {
+  if ((screen === 'title' || screen === 'who') && !$('panel').hidden) {
     const a = now * 0.05 + 2.4; camera.position.set(o.x + Math.sin(a) * 4.6, heightAt(o.x, o.z) + 1.9, o.z + Math.cos(a) * 4.6);
     look.set(o.x, heightAt(o.x, o.z) + 1.25, o.z); camera.lookAt(look); return;
   }
@@ -372,10 +378,10 @@ function setRacing(on) {
   for (const m of [...pastry.values(), ...wear.values()]) m.visible = !on;
 }
 /** Prepares the race graphics behind the menu, so the change of scene does not freeze. */
-function warmRace() { const v = raceView.group.visible; raceView.group.visible = true; renderer.compileAsync(raceView.group, camera, scene).catch(() => {}); raceView.group.visible = v; pitchView.group.visible = true; renderer.compileAsync(pitchView.group, camera, scene).catch(() => {}); pitchView.group.visible = inMatch; }
+function warmRace() { const v = raceView.group.visible; raceView.group.visible = true; renderer.compileAsync(raceView.group, camera, scene).catch(() => {}); raceView.group.visible = v; pitchView.group.visible = true; renderer.compileAsync(pitchView.group, camera, scene).catch(() => {}); pitchView.group.visible = inMatch || strolling; }
 /** Mission 2: the car chase. */
 function startRace() {
-  setMatch(false);
+  setWalk(false); setMatch(false);
   after = 0; yelling = sayT = ear = 0; for (const s of stink.list) s.visible = false; $('stink').style.opacity = 0; $('shout').classList.remove('on'); $('say').classList.remove('on'); $('ear').classList.remove('on');
   if (game.phase === 'ready') game.start(); game.events.length = 0; game.phase = 'won'; paused = false; held = false; keys.clear(); once.lunge = false; outfit.set(game.thrown);
   $('fade').classList.remove('go'); void $('fade').offsetWidth; $('fade').classList.add('go');
@@ -413,8 +419,12 @@ function handleRace(e) {
 }
 /** Mission 3: the football match. */
 function setMatch(on) {
-  if (on === inMatch) return; inMatch = on; if (on && racing) setRacing(false);
-  park.visible = !on; pat.root.visible = !on; document.body.classList.toggle('match', on); $('tDive').textContent = on ? t().slide : t().dive; $('tBait').textContent = on ? t().passIt : '🥐'; for (const m of [...pastry.values(), ...wear.values()]) m.visible = !on;
+  if (on === inMatch) return; if (on) setWalk(false); inMatch = on; if (on && racing) setRacing(false);
+  document.body.classList.toggle('match', on); $('tDive').textContent = on ? t().slide : t().dive; $('tBait').textContent = on ? t().passIt : '🥐'; atGround(on);
+}
+/** Leaves the park for the football ground, in football clothes, and comes back. */
+function atGround(on) {
+  park.visible = pat.root.visible = !on; for (const m of [...pastry.values(), ...wear.values()]) m.visible = !on; // Pat has a second figure there, in football clothes
   if (on) { outfit.set(0); outfit.gloves.forEach((g) => { g.visible = false; }); outfit.skirt.visible = outfit.belt.visible = false; } else { outfit.set(game.thrown); camera.fov = baseFov; camera.updateProjectionMatrix(); } pitchView.show(on);
 }
 function startMatch() {
@@ -422,10 +432,58 @@ function startMatch() {
   if (game.phase === 'ready') game.start(); game.events.length = race.events.length = 0; game.phase = 'won'; paused = false; keys.clear(); once.lunge = once.bait = once.horn = once.seek = false;
   $('fade').classList.remove('go'); void $('fade').offsetWidth; $('fade').classList.add('go'); $('clock').classList.remove('low'); setMatch(true); pitchView.fresh = true; match.reset(); match.start();
 }
+/** Mission 4: a walk around the ground with everybody. */
+function setWalk(on) {
+  if (on === strolling) return; if (on) { setMatch(false); setRacing(false); } strolling = on;
+  document.body.classList.toggle('walk', on); document.body.classList.remove('posing'); $('tDive').textContent = on ? t().walkDo.kick : t().dive; $('tBait').textContent = on ? '⚽' : '🥐'; $('tSeek').textContent = on ? '📷' : '🐕'; $('tSeek').classList.remove('on'); $('tShout').setAttribute('aria-label', on ? 'Voix' : t().shout);
+  if (!on) { walk.active = false; walk.events.length = 0; } atGround(on); strollView.show(on);
+}
+function startWalk(who) {
+  if (strolling) { const other = who !== walk.who; walk.swap(who); if (other) { yaw = walk.me.rot + Math.PI; strollView.fresh = true; } paused = false; keys.clear(); return; } // changed character on the way
+  after = yelling = sayT = ear = 0; for (const s of stink.list) s.visible = false; $('stink').style.opacity = 0; for (const k of ['shout', 'say', 'ear']) $(k).classList.remove('on');
+  if (game.phase === 'ready') game.start(); game.events.length = race.events.length = 0; game.phase = 'won'; paused = false; keys.clear(); once.lunge = once.bait = once.horn = once.seek = false;
+  $('fade').classList.remove('go'); void $('fade').offsetWidth; $('fade').classList.add('go'); setWalk(true); yaw = 0; pitch = 0.12; walk.start(who);
+}
+/** Everybody has a voice of their own; only Olivier calls OuOu. */
+function voice() {
+  if (yelling > 0) return; const p = walk.me; yelling = 1.6;
+  switch (walk.who) { case 'olivier': yelling = 2.7; sound.yell(p); break; case 'ouou': speak(p, t().jai, 1.4); sound.jai(p); break; case 'suzie': woofAt(p); break; case 'stephane': sound.horn(); break; case 'mathieu': sound.clap(p); break; case 'adrien': sound.whistle(); break; default: speak(p, t().hurt, 2); sound.ouch(p); }
+}
+function handleWalk(e) {
+  const L = t(), p = walk.folk[e.who], says = (s) => { speak(p, e.who === 'suzie' ? s : `${L.who[e.who][0]}${lang === 'fr' ? ' ' : ''}: ${s}`, 3.6); if (e.who === 'suzie') woofAt(p); else if (e.who === 'ouou') sound.giggle(p); };
+  switch (e.type) {
+    case 'start': toast(L.walkStart, 3.6); setTimeout(() => { if (strolling && !walk.seen.size) toast(L.walkHint, 3); }, 4200); break;
+    case 'spot': toast(L.spots[e.id], 2.6); sound.pickup(); says(L.spotLines[e.id][e.who]); break;
+    case 'chat': { const l = L.chat[e.who]; says(l[Math.floor(Math.random() * l.length)]); break; }
+    case 'all': setTimeout(() => { if (strolling) { toast(L.walkAll, 4); sound.fanfare(true); } }, 2800); break;
+    case 'kick': sound.boot(walk.ball, 1.3); break;
+    case 'touch': sound.boot(walk.ball, 0.25); break;
+    case 'goal': toast(L.walkGoal, 1.8); sound.whistle(); if (e.main) pitchView.place.net.push(e.x, e.y); break;
+    case 'photo': yelling = sayT = 0; toast(L.cheese, 1.2); sound.noise(null, 3000, 0.08, 0.5); sound.noise(null, 1800, 0.08, 0.4, 0.12); $('flash').classList.remove('go'); void $('flash').offsetWidth; $('flash').classList.add('go'); setTimeout(() => sound.giggle(walk.folk.ouou), 500); break;
+  }
+}
+function walkStep(dt, now) {
+  const m = walk.me;
+  if (!paused) {
+    let mx = 0, mz = 0; for (const k of keys) if (MOVES[k]) { mx += MOVES[k][0]; mz += MOVES[k][1]; }
+    const push = Math.hypot(stick.x, stick.y); if (push > 0.12) { mx = stick.x; mz = -stick.y; }
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw), q = push > 0.12 ? 1 : Math.hypot(mx, mz) || 1, input = { x: (fx * mz - fz * mx) / q, z: (fz * mz + fx * mx) / q, sprint: keys.has('ShiftLeft') || keys.has('ShiftRight') || push > 0.93, act: once.lunge, ball: once.bait, photo: once.seek, face: yaw };
+    once.lunge = once.bait = once.seek = once.horn = false;
+    for (let left = dt; left > 1e-4; left -= 0.034) { walk.update(Math.min(left, 0.034), input); input.act = input.ball = input.photo = false; }
+    stepO += m.speed * dt; if (stepO > (m.speed > 4.5 ? 1.5 : 0.95)) { stepO = 0; if (walk.who !== 'suzie') sound.step(null, level(m.x, m.z) < 0, walk.who === 'ouou'); }
+    yelling -= dt; sayT -= dt;
+  }
+  for (const e of walk.events.splice(0)) handleWalk(e);
+  strollView.update(paused ? 0 : dt, now, walk, camera, yaw, pitch, baseFov); document.body.classList.toggle('posing', walk.photo > 0);
+  $('catches').textContent = `✨ ${walk.seen.size} / ${SPOTS.length}`; $('pocket').textContent = t().who[walk.who][0]; if (touch) { const say = t().walkDo[walk.can]; if ($('tDive').textContent !== say) $('tDive').textContent = say; }
+  const over = (id, p, y) => { mouth.set(p.x, y, p.z).project(camera); const w = Math.max(90, $(id).offsetWidth / 2 + 10); $(id).style.transform = `translate(-50%,-100%) translate(${Math.max(w, Math.min(innerWidth - w, (mouth.x * 0.5 + 0.5) * innerWidth))}px,${Math.max(110, (0.5 - mouth.y * 0.5) * innerHeight)}px)`; return mouth.z < 1; };
+  const talk = sayT > 0 && talker; if (talk) $('say').textContent = talkText; $('say').classList.toggle('on', !!talk && over('say', talker, talker.id === 'suzie' ? 0.9 : 1.95)); $('shout').classList.toggle('on', yelling > 0 && walk.who === 'olivier' && over('shout', m, 2.05));
+  if (performance.now() > toastEnd) $('toast').classList.remove('on'); draw(dt, m);
+}
 let talker = null, talkText = '';
 const speak = (who, text, sec) => { talker = who; talkText = text; sayT = sec; };
 function handleMatch(e) {
-  const L = t(), any = (l) => l[Math.floor(Math.random() * l.length)], { ouou: u, adrien: a, lucas: l, jerome: j, olivier: o, mathieu: k } = match, by = match[e.by];
+  const L = t(), any = (l) => l[Math.floor(Math.random() * l.length)], { ouou: u, adrien: a, pat: l, jerome: j, olivier: o, mathieu: k } = match, by = match[e.by];
   switch (e.type) {
     case 'start': toast(touch ? L.matchStartTouch : L.matchStart, 4.5); sound.whistle(); break;
     case 'kickoff': toast(L.kickoff[e.side], 1.8); sound.whistle(); break;
@@ -433,7 +491,7 @@ function handleMatch(e) {
     case 'trick': sound.boot(a, 0.4); break;
     case 'beaten': toast(e.who === 'olivier' ? L.dribbled : L.beaten[e.kind], 1.3); sound.rustle(match[e.who]); break;
     case 'tackle': sound.boot(o, 0.8); if (touch) navigator.vibrate?.(30); toast(match.clear ? L.shootNow : L.mustOut, 1.8); break;
-    case 'turnover': if (e.side === 'pink' && e.by !== 'lucas' && !e.clear) toast(L.mustOut, 1.8); break;
+    case 'turnover': if (e.side === 'pink' && e.by !== 'pat' && !e.clear) toast(L.mustOut, 1.8); break;
     case 'out': if (e.side === 'pink') { toast(L.shootNow, 1.6); sound.pickup(); } break;
     case 'must': toast(L.mustOut, 1.8); break;
     case 'stolen': toast(L.stolen[e.by], 1.4); sound.boot(by, 0.6); break;
@@ -497,7 +555,7 @@ function raceStep(dt, now) {
   if (!raceView.film(dt, race, camera, baseFov)) aim(dt, now, o, (x, z) => raceView.level(x, z), race.phase === 'won');
   $('clock').textContent = mmss(Math.ceil(race.time)); $('clock').classList.toggle('low', race.phase === 'drive' && race.time < 30);
   $('catches').textContent = '●'.repeat(race.shoves) + '○'.repeat(Math.max(0, SHOVES - race.shoves)); $('pocket').textContent = race.phase === 'drive' ? `🥐 × ${race.snacks} · ${Math.round(race.me.v * 3.6)} km/h` : '';
-  if (!paused) sayT -= dt; const talk = sayT > 0; // Stephan's words over his car
+  if (!paused) sayT -= dt; const talk = sayT > 0; // Stephane's words over his car
   if (talk) { const p = raceView.theirs.root.position; $('say').textContent = t().angry; mouth.set(p.x, p.y + 1.75, p.z).project(camera); if (mouth.z < 1) $('say').style.transform = `translate(-50%,-100%) translate(${Math.max(130, Math.min(innerWidth - 130, (mouth.x * 0.5 + 0.5) * innerWidth))}px,${Math.max(110, (0.5 - mouth.y * 0.5) * innerHeight)}px)`; }
   $('say').classList.toggle('on', talk && mouth.z < 1);
   $('breath').firstElementChild.style.transform = `scaleX(${race.me.turbo})`; $('breath').classList.toggle('winded', !!race.me.dry); $('breath').style.opacity = race.phase === 'drive' ? 1 : 0;
@@ -505,6 +563,7 @@ function raceStep(dt, now) {
 }
 function step(dt, now) {
   wind.value = now;
+  if (strolling) return walkStep(dt, now);
   if (inMatch) return matchStep(dt, now);
   if (racing) { raceStep(dt, now); if (racing) return draw(dt, race.olivier.seat === 'car' ? raceView.mine.root.position : race.olivier); }
   if (game.phase === 'play' && !paused) {
@@ -544,7 +603,7 @@ loadAssets((p) => paint(p * 0.95), plain).then((a) => {
   pat = new Character(a.characters.pat, { shirt: '#6d6847', legs: '#2c3648', girth: 0.23 }); suzie = new Dog(a.characters.suzie);
   outfit = new Boxer(ouou.root, a.under); stink = new Stink(scene);
   scene.add(olivier.root, ouou.root, pat.root, suzie.root);
-  raceView = new RaceView(scene, a, quality, { olivier, ouou, suzie }); race = new Race(raceView.track); a.renderer = renderer; pitchView = new PitchView(scene, a, quality, { olivier, ouou, suzie }); match = new Match();
-  if (import.meta.env.DEV) window.dodue = { match, pitchView, race, raceView, game, camera, scene, renderer, olivier, ouou, pat, suzie, assets, step, stats, keys, stick, set view(v) { [yaw, pitch] = v; }, sun };
+  raceView = new RaceView(scene, a, quality, { olivier, ouou, suzie }); race = new Race(raceView.track); a.renderer = renderer; pitchView = new PitchView(scene, a, quality, { olivier, ouou, suzie }); match = new Match(); walk = new Walk(pitchView.place.solid); strollView = new StrollView(pitchView, { olivier, ouou, suzie });
+  if (import.meta.env.DEV) window.dodue = { walk, strollView, match, pitchView, race, raceView, game, camera, scene, renderer, olivier, ouou, pat, suzie, assets, step, stats, keys, stick, set view(v) { [yaw, pitch] = v; }, sun };
   ready = true; paint(); warmRace(); requestAnimationFrame((ms) => { last = ms; frame(ms); });
 }).catch((e) => { console.error(e); $('go').textContent = 'Erreur : ' + e.message; });

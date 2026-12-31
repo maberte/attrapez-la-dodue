@@ -1,4 +1,4 @@
-// All sounds are synthesised, except Stephan's shout, which is a recording.
+// All sounds are synthesised, except Stephane's shout, which is a recording.
 import { shout, jai } from './voice.js';
 let ctx, master, noiseBuf;
 /** iPhones treat web sounds like ringtones: silent mode mutes them. Asking for "playback" makes them behave like a video. */
@@ -66,7 +66,7 @@ export const sound = {
   takes: { shout: [], angry: [], jai: [] },
   record() {
     const make = { shout, jai }, todo = ['shout', 'jai', 'shout', 'jai', 'shout', 'jai', 'shout'];
-    fetch('/sounds/stephan.wav').then((r) => r.arrayBuffer()).then((b) => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no))).then((b) => this.takes.angry.push(b)).catch(() => {}); // a real recording; without it, the bubble still shows
+    fetch('/sounds/stephane.wav').then((r) => r.arrayBuffer()).then((b) => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no))).then((b) => this.takes.angry.push(b)).catch(() => {}); // a real recording; without it, the bubble still shows
     const next = () => { const k = todo.shift(); if (!k) return; const d = make[k](ctx.sampleRate), b = ctx.createBuffer(1, d.length, ctx.sampleRate); b.copyToChannel(d, 0); this.takes[k].push(b); setTimeout(next, 120); };
     next();
   },
@@ -76,7 +76,7 @@ export const sound = {
     const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = list.at(-1); s.playbackRate.value = 0.98 + Math.random() * 0.04; g.gain.value = gain; s.connect(g).connect(this.at(p, ref)); s.start(); return s.buffer.duration;
   },
   yell(p) { return this.say('shout', p, 0.85, 9); },
-  /** Stephan, louder than the engines, which drop back while he shouts. Returns the length in seconds. */
+  /** Stephane, louder than the engines, which drop back while he shouts. Returns the length in seconds. */
   rage(p) { const s = this.say('angry', p, 1.35, 22); this.hush = ctx ? ctx.currentTime + s * 0.8 : 0; return s; },
   /** OuOu wants the ball. */
   jai(p) { return this.say('jai', p, 1.1, 14); },
